@@ -90,7 +90,7 @@ macOS asks once before Dolphin may open folders such as Desktop, Documents or Do
 
 ### Trash
 
-Move to Trash works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from.
+Move to Trash (Cmd+Backspace, as in Finder) works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from. macOS only lets apps with *Full Disk Access* look inside the Trash, so Dolphin's *Trash* place stays empty until Dolphin has that access (*System Settings › Privacy & Security › Full Disk Access*). Option+Command+Backspace deletes immediately, after a confirmation.
 
 ### Help texts
 
@@ -123,7 +123,9 @@ These problems are known and being worked on. Reports with details are very welc
 - **Privacy prompts after every update.** The app is signed ad hoc, so macOS asks again for access to Desktop, Documents, Downloads and drives after each new version (see *Privacy prompts* above).
 - **F11 for the information panel** is taken by macOS for *Show Desktop*; use fn+F11 or the menu.
 - **F4 terminal on build machines.** If a KDE Craft tree exists at `~/CraftRoot`, the terminal starts in `/` and does not follow navigation. This only affects Macs that build Dolphin themselves.
-- **Crashes with accessibility tools.** Dolphin could crash when macOS accessibility services or tools that use them were active. Revisions 3 and 4 add checks against the two crashes seen so far.
+- **Crashes with accessibility tools.** Dolphin could crash when macOS accessibility services or tools that use them were active. Revisions 3, 4 and 10 fix the crashes seen so far; the last one came from a row count that was too low for folders with fewer items than columns.
+- **The Trash place looks empty** unless Dolphin has *Full Disk Access* (see *Trash* above).
+- **Several privacy prompts at start,** including one about data from other apps. macOS does not let the app explain that prompt. *Full Disk Access* covers all of them, but because the app is signed ad hoc, it has to be granted again after each update.
 
 ## What may come
 
@@ -162,7 +164,8 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Reload after renaming several files** (same patch): the folder is reloaded, so renamed files do not appear twice.
 - **New windows and the Dock menu** (same patch): new windows open in the running app, and the Dock icon offers *New Window*.
 - **Touch gestures off on the Mac** (same patch): Dolphin's touch-screen gestures are disabled, because trackpad contacts could trigger them.
-- **Crash guard for accessibility** (same patch): a check that keeps Dolphin from crashing when the file view gets the focus.
+- **Crash guard for accessibility** (same patch): checks that keep Dolphin from crashing when the file view gets the focus, a corrected row count for the accessible table, and a guarded announcement timer.
+- **Finder shortcuts for the Trash** (same patch): Cmd+Backspace moves to the Trash, Option+Cmd+Backspace deletes.
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
 - **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.

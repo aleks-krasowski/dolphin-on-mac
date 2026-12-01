@@ -437,6 +437,135 @@ index fa05f46..1a58592 100644
      if (actionName == setFocusAction() && view) {
          view->doAction(actionName);
          return;
+diff --git a/src/kitemviews/accessibility/kitemlistviewaccessible.cpp b/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
+index 0107f3b..8138ca6 100644
+--- a/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
++++ b/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
+@@ -17,6 +17,8 @@
+ #include "kitemviews/kstandarditemlistview.h"
+ #include "kitemviews/private/kitemlistviewlayouter.h"
+ 
++#include <algorithm>
++
+ #include <KLocalizedString>
+ 
+ #include <QApplication> // for figuring out if we should move focus to this view.
+@@ -109,21 +111,27 @@ int KItemListViewAccessible::columnCount() const
+ 
+ int KItemListViewAccessible::rowCount() const
+ {
+-    if (columnCount() <= 0) {
+-        return 0;
+-    }
+-
+-    int itemCount = view()->model()->count();
+-    int rowCount = itemCount / columnCount();
+-
+-    if (rowCount <= 0) {
++    // dolphin-on-mac: the division used to round down and returned 0 rows for a view with fewer
++    // items than columns, and it ignored the extra rows that group headers start. A cell in a row
++    // beyond rowCount() makes Qt's macOS accessibility bridge raise an Objective-C exception,
++    // which ends the app. Round up, and never report fewer rows than the last item's row needs.
++    const int columns = columnCount();
++    const int itemCount = view()->model()->count();
++    if (columns <= 0 || itemCount <= 0) {
+         return 0;
+     }
++    const int lastItemRow = view()->m_layouter->itemRow(itemCount - 1);
++    return std::max((itemCount + columns - 1) / columns, lastItemRow + 1);
++}
+ 
+-    if (itemCount % columnCount()) {
+-        ++rowCount;
++bool KItemListViewAccessible::isCellInTable(int index) const
++{
++    if (index < 0 || index >= childCount()) {
++        return false;
+     }
+-    return rowCount;
++    const int row = view()->m_layouter->itemRow(index);
++    const int column = view()->m_layouter->itemColumn(index);
++    return row >= 0 && row < rowCount() && column >= 0 && column < columnCount();
+ }
+ 
+ int KItemListViewAccessible::selectedCellCount() const
+@@ -450,7 +458,14 @@ void KItemListViewAccessible::setAccessibleFocusAndAnnounceAll()
+     }
+ 
+     QAccessibleEvent accessibleFocusInEvent(this, QAccessible::Focus);
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: see rowCount(); without a resolvable cell, focus the view itself.
++    if (isCellInTable(currentItemIndex)) {
++        accessibleFocusInEvent.setChild(currentItemIndex);
++    }
++#else
+     accessibleFocusInEvent.setChild(currentItemIndex);
++#endif
+     QAccessible::updateAccessibility(&accessibleFocusInEvent);
+     m_shouldAnnounceLocation = true;
+     announceCurrentItem();
+@@ -462,12 +477,17 @@ void KItemListViewAccessible::announceNewlyLoadedLocation(const QString &placeho
+     m_shouldAnnounceLocation = true;
+ 
+     // Changes might still be happening in the view. We (re)start the timer to make it less likely that it announces a state that is still in flux.
+-    m_announceCurrentItemTimer->start();
++    announceCurrentItem();
+ }
+ 
+ void KItemListViewAccessible::announceCurrentItem()
+ {
+-    m_announceCurrentItemTimer->start();
++    // dolphin-on-mac: on macOS the timer was found to be null here when an accessibility client
++    // (e.g. AppleScript via System Events) queried Dolphin, and starting it crashed the app.
++    // Without the timer, the announcement is skipped instead.
++    if (m_announceCurrentItemTimer) {
++        m_announceCurrentItemTimer->start();
++    }
+ }
+ 
+ void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
+@@ -481,6 +501,14 @@ void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
+ 
+     /// Announce the current item (or the view if there is no current item).
+     const int currentIndex = view()->m_controller->selectionManager()->currentItem();
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: see rowCount(); treat an item the table cannot resolve like no item.
++    if (currentIndex >= 0 && !isCellInTable(currentIndex)) {
++        QAccessibleEvent announceViewEvent(this, QAccessible::Focus);
++        QAccessible::updateAccessibility(&announceViewEvent);
++        return;
++    }
++#endif
+     if (currentIndex < 0) {
+         // The current index is invalid! There might be no items in the list. Instead the list itself is announced.
+         m_shouldAnnounceLocation = true;
+diff --git a/src/kitemviews/accessibility/kitemlistviewaccessible.h b/src/kitemviews/accessibility/kitemlistviewaccessible.h
+index 5ab1ee5..f989a05 100644
+--- a/src/kitemviews/accessibility/kitemlistviewaccessible.h
++++ b/src/kitemviews/accessibility/kitemlistviewaccessible.h
+@@ -61,6 +61,12 @@ public:
+     int columnCount() const override;
+     int rowCount() const override;
+ 
++    /**
++     * dolphin-on-mac: whether the item at @p index lies within rowCount() and columnCount(), so
++     * that an accessibility event naming it can be resolved to a table cell.
++     */
++    bool isCellInTable(int index) const;
++
+     // Selection
+     int selectedCellCount() const override;
+     int selectedColumnCount() const override;
+@@ -157,7 +163,8 @@ private:
+      * If we announce the current item as soon as it changes, we would announce multiple items while loading a folder.
+      * This timer makes sure we only announce the singular currently focused item when things have settled down.
+      */
+-    QTimer *m_announceCurrentItemTimer;
++    // dolphin-on-mac: a guarded pointer, see announceCurrentItem().
++    QPointer<QTimer> m_announceCurrentItemTimer;
+ 
+     /**
+      * If we want announceCurrentItem() to always announce the current item, we must be aware if this is equal to the previous current item, because
 diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
 index 6f86e1b..c906223 100644
 --- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
@@ -541,7 +670,7 @@ index b1927fc..b6d6500 100644
  }
  
 diff --git a/src/kitemviews/kitemlistview.cpp b/src/kitemviews/kitemlistview.cpp
-index 5ff1be1..b414613 100644
+index 5ff1be1..d1dab7b 100644
 --- a/src/kitemviews/kitemlistview.cpp
 +++ b/src/kitemviews/kitemlistview.cpp
 @@ -1570,7 +1570,10 @@ void KItemListView::slotCurrentChanged(int current, int previous)
@@ -556,6 +685,20 @@ index 5ff1be1..b414613 100644
      }
  #endif
  }
+@@ -1591,6 +1594,13 @@ void KItemListView::slotSelectionChanged(const KItemSet &current, const KItemSet
+         }
+         // Let the screen reader announce "selected" or "not selected" for the active item.
+         const bool wasSelected(previous.contains(index));
++#ifdef Q_OS_MACOS
++        // dolphin-on-mac: only name items that Qt's macOS accessibility bridge can resolve.
++        auto *viewAccessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(this));
++        if (!viewAccessible || !viewAccessible->isCellInTable(index)) {
++            continue;
++        }
++#endif
+         if (isSelected != wasSelected) {
+             QAccessibleEvent accessibleSelectionChangedEvent(this, QAccessible::SelectionAdd);
+             accessibleSelectionChangedEvent.setChild(index);
 diff --git a/src/macbuildinfo.h b/src/macbuildinfo.h
 new file mode 100644
 index 0000000..74ded27
