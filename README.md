@@ -1,5 +1,7 @@
 # Dolphin for macOS (Apple Silicon)
 
+> **Work in progress.** This build is young and has only been tested on a few Macs. Feedback, bug reports and suggestions are welcome as [issues](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/issues).
+
 This is an unofficial build of [KDE Dolphin](https://apps.kde.org/dolphin/) 26.08.3 for Apple Silicon Macs. It includes the F4 terminal panel and Quick Look thumbnails. This repository contains only the build recipe, a small thumbnailer plugin and the post-processing script. The DMG is attached to the [releases](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases).
 
 ## Download and first launch
