@@ -1137,7 +1137,7 @@ index 6fd5d6b..943831d 100644
  
      auto deleteAction = KStandardAction::deleteFile(this, &DolphinViewActionHandler::slotDeleteItems, m_actionCollection);
      auto deleteShortcuts = deleteAction->shortcuts();
-@@ -386,7 +395,16 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+@@ -386,7 +395,23 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
                                           "<para>Items can also be hidden if their names are listed in a text file "
                                           "named \".hidden\". Files with the \"application/x-trash\" MIME type, "
                                           "such as backup files, can also be hidden by enabling that setting in "
@@ -1152,7 +1152,14 @@ index 6fd5d6b..943831d 100644
 +                                           "startup disk, are therefore shown as normal items.</para>")
 +#endif
 +    );
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: KDE's Ctrl+H becomes Cmd+H, which macOS keeps for "Hide Dolphin". Use
++    // Finder's Cmd+Shift+. instead (Qt's CTRL is the Command key) and keep KDE's Alt+. (Option+.).
++    m_actionCollection->setDefaultShortcuts(showHiddenFiles,
++                                            {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Period), QKeySequence(Qt::ALT | Qt::Key_Period)});
++#else
      m_actionCollection->setDefaultShortcuts(showHiddenFiles, KStandardShortcut::showHideHiddenFiles());
++#endif
      connect(showHiddenFiles, &KToggleAction::triggered, this, &DolphinViewActionHandler::toggleShowHiddenFiles);
  
 diff --git a/src/views/tooltips/tooltipmanager.cpp b/src/views/tooltips/tooltipmanager.cpp
