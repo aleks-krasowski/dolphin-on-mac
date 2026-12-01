@@ -11,7 +11,7 @@
 [![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL%203.0%2B-green)](LICENSE)
 ![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)
 
-[Why Dolphin](#why-dolphin-on-the-mac) · [Install](#install) · [What's different](#whats-different-on-the-mac) · [What's missing](#whats-missing) · [What may come](#what-may-come) · [Build it](#build-it)
+[Why Dolphin](#why-dolphin-on-the-mac) · [Install](#install) · [What's different](#whats-different-on-the-mac) · [What's missing](#whats-missing) · [Known issues](#known-issues) · [What may come](#what-may-come) · [Build it](#build-it)
 
 </div>
 
@@ -99,6 +99,18 @@ Some of what Dolphin does on Linux is not available in this build yet.
 - **Baloo features:** tags, ratings, comments, metadata extracted from documents and media, and tooltips with previews.
 - **Administrator mode** for opening folders as root.
 - **Devices in the Places panel** include internal APFS containers of the startup disk, which Finder hides.
+
+## Known issues
+
+These problems are known and being worked on. Reports with details are very welcome as [issues](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/issues).
+
+- **Right-click sometimes stops working.** Now and then a right-click (or a two-finger click on the trackpad) neither selects the item nor opens the context menu, while left clicks and double-clicks still work. Opening another folder and going back out restores it. The cause is not known yet; it is not tied to a particular folder. Revision 3 disabled Dolphin's touch gestures on macOS, which did not fix it.
+- **Double-clicks were ignored once.** In one session, double-clicks neither opened folders nor files, and clicking a file name started renaming it instead. Restarting Dolphin fixed it. It may be related to the right-click problem.
+- **The space bar starts the selection mode.** In Dolphin, Space toggles *Select Files and Folders*, where clicks select instead of open. With Finder habits, Space is easy to press by mistake; press Space or Esc again to leave the mode.
+- **Privacy prompts after every update.** The app is signed ad hoc, so macOS asks again for access to Desktop, Documents, Downloads and drives after each new version (see *Privacy prompts* above).
+- **F11 for the information panel** is taken by macOS for *Show Desktop*; use fn+F11 or the menu.
+- **F4 terminal on build machines.** If a KDE Craft tree exists at `~/CraftRoot`, the terminal starts in `/` and does not follow navigation. This only affects Macs that build Dolphin themselves.
+- **Crashes with accessibility tools.** Dolphin could crash when macOS accessibility services or tools that use them were active. Revisions 3 and 4 add checks against the two crashes seen so far.
 
 ## What may come
 

@@ -153,6 +153,20 @@ index 50e944f..f2543cc 100644
  #include "panels/information/informationpanel.h"
  #endif
  
+diff --git a/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp b/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
+index fa05f46..1a58592 100644
+--- a/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
++++ b/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
+@@ -67,8 +67,7 @@ QAccessible::State KItemListContainerAccessible::state() const
+ 
+ void KItemListContainerAccessible::doAction(const QString &actionName)
+ {
+-    auto view = static_cast<KItemListViewAccessible *>(child(0));
+-    Q_ASSERT(view); // A container should always have a view. Otherwise it has no reason to exist.
++    auto view = dynamic_cast<KItemListViewAccessible *>(child(0)); // dolphin-on-mac: type check
+     if (actionName == setFocusAction() && view) {
+         view->doAction(actionName);
+         return;
 diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
 index 6f86e1b..c906223 100644
 --- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
@@ -256,6 +270,22 @@ index b1927fc..b6d6500 100644
      return false;
  }
  
+diff --git a/src/kitemviews/kitemlistview.cpp b/src/kitemviews/kitemlistview.cpp
+index 5ff1be1..b414613 100644
+--- a/src/kitemviews/kitemlistview.cpp
++++ b/src/kitemviews/kitemlistview.cpp
+@@ -1570,7 +1570,10 @@ void KItemListView::slotCurrentChanged(int current, int previous)
+     }
+ #ifndef QT_NO_ACCESSIBILITY
+     if (current != previous && QAccessible::isActive()) {
+-        static_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(this))->announceCurrentItem();
++        // dolphin-on-mac: check the type; on macOS the interface was not always a KItemListViewAccessible.
++        if (auto *accessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(this))) {
++            accessible->announceCurrentItem();
++        }
+     }
+ #endif
+ }
 diff --git a/src/main.cpp b/src/main.cpp
 index 3c89f98..89da605 100644
 --- a/src/main.cpp
@@ -641,10 +671,23 @@ index 937733b..7e8095f 100644
  }
  
 diff --git a/src/views/dolphinview.cpp b/src/views/dolphinview.cpp
-index d61858f..6e32283 100644
+index d61858f..477a13d 100644
 --- a/src/views/dolphinview.cpp
 +++ b/src/views/dolphinview.cpp
-@@ -888,6 +888,12 @@ void DolphinView::renameSelectedItems()
+@@ -350,8 +350,10 @@ void DolphinView::setSelectionModeEnabled(const bool enabled)
+     m_container->controller()->setSelectionModeEnabled(enabled);
+ #ifndef QT_NO_ACCESSIBILITY
+     if (QAccessible::isActive()) {
+-        auto accessibleViewInterface = static_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view));
+-        accessibleViewInterface->announceSelectionModeEnabled(enabled);
++        // dolphin-on-mac: check the type; on macOS the interface was not always a KItemListViewAccessible.
++        if (auto *accessibleViewInterface = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))) {
++            accessibleViewInterface->announceSelectionModeEnabled(enabled);
++        }
+     }
+ #endif
+ }
+@@ -888,6 +890,12 @@ void DolphinView::renameSelectedItems()
                  }
              }
  
@@ -657,6 +700,39 @@ index d61858f..6e32283 100644
              forceUrlsSelection(urls.first(), urls);
              updateSelectionState();
          });
+@@ -2799,7 +2807,9 @@ void DolphinView::showLoadingPlaceholder()
+     m_placeholderLabel->setVisible(true);
+ #ifndef QT_NO_ACCESSIBILITY
+     if (QAccessible::isActive()) {
+-        static_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))->announceNewlyLoadedLocation(m_placeholderLabel->text());
++        if (auto *accessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))) { // dolphin-on-mac: type check
++            accessible->announceNewlyLoadedLocation(m_placeholderLabel->text());
++        }
+     }
+ #endif
+ }
+@@ -2810,7 +2820,9 @@ void DolphinView::updatePlaceholderLabel()
+     if (itemsCount() > 0) {
+ #ifndef QT_NO_ACCESSIBILITY
+         if (QAccessible::isActive()) {
+-            static_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))->announceNewlyLoadedLocation(QString());
++            if (auto *accessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))) { // dolphin-on-mac: type check
++            accessible->announceNewlyLoadedLocation(QString());
++        }
+         }
+ #endif
+         m_placeholderLabel->setVisible(false);
+@@ -2864,7 +2876,9 @@ void DolphinView::updatePlaceholderLabel()
+     m_placeholderLabel->setVisible(true);
+ #ifndef QT_NO_ACCESSIBILITY
+     if (QAccessible::isActive()) {
+-        static_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))->announceNewlyLoadedLocation(m_placeholderLabel->text());
++        if (auto *accessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(m_view))) { // dolphin-on-mac: type check
++            accessible->announceNewlyLoadedLocation(m_placeholderLabel->text());
++        }
+     }
+ #endif
+ }
 diff --git a/src/views/tooltips/tooltipmanager.cpp b/src/views/tooltips/tooltipmanager.cpp
 index 0f540e1..bf14cab 100644
 --- a/src/views/tooltips/tooltipmanager.cpp
