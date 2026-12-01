@@ -1,12 +1,50 @@
-# Dolphin for macOS (Apple Silicon)
+<div align="center">
 
-> **Work in progress.** This build is young and has only been tested on a few Macs. Feedback, bug reports and suggestions are welcome as [issues](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/issues).
+<img src="assets/download-dolphin.png" width="128" alt="Dolphin app icon with a download badge">
 
-This is an unofficial build of [KDE Dolphin](https://apps.kde.org/dolphin/) 26.08.3 for Apple Silicon Macs. It includes the F4 terminal panel and Quick Look thumbnails. This repository contains only the build recipe, a small thumbnailer plugin and the post-processing script. The DMG is attached to the [releases](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases).
+# Dolphin for macOS
 
-## Download and first launch
+**An unofficial build of KDE's file manager for Apple Silicon Macs.**
 
-<a href="https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest/download/Dolphin-macOS-arm64.dmg"><img src="assets/download-dolphin.png" width="128" alt="Download Dolphin for macOS (Apple Silicon)"></a>
+[![Version 26.08.3-mac.1](https://img.shields.io/badge/version-26.08.3--mac.1-1d99f3)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest) [![Based on Dolphin 26.08.3](https://img.shields.io/badge/based%20on-Dolphin%2026.08.3-1d99f3)](https://apps.kde.org/dolphin/)
+[![macOS, Apple silicon](https://img.shields.io/badge/macOS%2014.4%2B-Apple%20silicon-black)](#install)
+[![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL%203.0%2B-green)](LICENSE)
+![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)
+
+[Why Dolphin](#why-dolphin-on-the-mac) · [Install](#install) · [What's different](#whats-different-on-the-mac) · [What's missing](#whats-missing) · [What may come](#what-may-come) · [Build it](#build-it)
+
+</div>
+
+---
+
+This is a build of [Dolphin](https://apps.kde.org/dolphin/), the file manager of KDE Plasma, for macOS. It works the way Dolphin does on Linux, with its split view, tabs, editable location bar, filter bar and the terminal that follows you from folder to folder. Where Dolphin depends on Linux-only parts, this build replaces them with macOS-specific extensions, for example Quick Look for thumbnails.
+
+> **Work in progress.** This build is young and has only been tested on a few Macs. Feedback, bug reports and feature requests are welcome as [issues](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/issues).
+
+> [!NOTE]
+> This is not a KDE project. It is an unmodified Dolphin 26.08.3 plus the patches and plugins in this repository, and it is not made, endorsed or supported by KDE e.V. or by Apple Inc.
+
+## Why Dolphin on the Mac
+
+Finder is fine for browsing, but much of everyday file work is slower in it than it needs to be. Dolphin does these things out of the box, and Finder does not:
+
+- **A terminal inside the window.** F4 opens a shell below the folder view. It starts in the folder you are looking at and follows you when you navigate, and a `cd` in the terminal moves the view along.
+- **New files from the context menu.** Right-click and choose *Create New › Text File* (or an empty file, or HTML). Finder can only create folders there.
+- **Enter opens, F2 renames.** In Finder, Enter starts renaming, and opening needs Cmd+↓.
+- **A location bar you can type into.** The path is shown as clickable segments at the top of the window; the arrow between two segments lists the sibling folders, so you can jump sideways in one click. One click turns the bar into a text field with completion. Finder only has a non-editable path bar at the bottom and the *Go to Folder* dialog.
+- **Split view.** F3 shows two folders side by side in one window, and files can be dragged from one side to the other.
+- **A filter bar.** Cmd+I narrows down the current folder while you type. Finder's search field starts a search, by default across the whole Mac.
+- **Cut and paste.** *Cut* is an ordinary menu entry and shortcut. Finder only offers Cmd+Opt+V after copying.
+- **A folder tree.** The Folders panel shows the folder hierarchy as a tree next to the view.
+- **Invert selection** and **reopen recently closed tabs.**
+- **Remote folders in the location bar.** `sftp://server/path` opens a remote directory like a local one. Finder cannot connect via SFTP.
+- **A menu on drop.** When you drop files, Dolphin asks whether to copy, move or link them, instead of deciding by modifier keys.
+
+Finder still has the edge with Quick Look on the space bar, tags and Spotlight search; see [What's missing](#whats-missing).
+
+## Install
+
+<a href="https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest/download/Dolphin-macOS-arm64.dmg"><img src="assets/download-dolphin.png" width="96" alt="Download Dolphin for macOS (Apple Silicon)"></a>
 
 **[Download Dolphin for macOS (Apple Silicon)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest/download/Dolphin-macOS-arm64.dmg)**. The SHA-256 checksum is attached to the [release](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest).
 
@@ -17,57 +55,109 @@ This is an unofficial build of [KDE Dolphin](https://apps.kde.org/dolphin/) 26.0
   xattr -dr com.apple.quarantine /Applications/Dolphin.app
   ```
 
-## What works
+## What's different on the Mac
 
-- Browsing, tabs, split view, the Places panel, search and the KIO protocols (SFTP, SMB, WebDAV and others) all work.
-- **F4 terminal:** it opens a shell in the current folder and follows navigation.
-- **Thumbnails:**
-  - KDE's own plugins handle images (including HEIC, AVIF, JPEG XL and WebP), videos (including iPhone HEVC), audio covers, comics, e-books, OpenDocument and 3MF.
-  - The added Quick Look plugin handles PDF, camera RAW, Microsoft Office, iWork, STL/OBJ/USDZ and fonts.
-- The German and other translations are included. The UI follows the macOS language setting.
+Most of Dolphin is unchanged. These are the places where this build works differently from Dolphin on Linux, or where a Mac-specific part replaces a Linux-only one.
 
-## Known limitations
+### Thumbnails
 
-- Dolphin runs next to Finder and does not replace it as the system file manager.
-- The bundle is large (about 530 MB installed) because Craft also packs command-line tools that Dolphin does not need.
-- If a KDE Craft tree exists at `~/CraftRoot` on the same Mac, the F4 terminal starts in `/` and does not follow navigation. The cause has not been found. Renaming the build tree (for example to `~/CraftRoot.off`) fixes it.
+Pictures (including HEIC, AVIF, JPEG XL and WebP), videos (including iPhone HEVC), audio covers, comics, e-books, OpenDocument and 3MF files use KDE's own thumbnailers. PDF, camera RAW, Microsoft Office, iWork, STL/OBJ/USDZ models and fonts use a new plugin that asks macOS Quick Look, so they look the way Finder shows them. Text and source files show their first page, with syntax highlighting for code, LaTeX and BibTeX.
 
-## Choices and why
+### Information panel
+
+*View › Show Panels › Information* shows a large preview of the selected file on the right, with its type, size, dates, location, permissions and owner. On Linux the panel relies on Baloo, KDE's file indexer, which does not run on macOS, so a small stand-in shows the basic file information instead. The shortcut F11 is taken by macOS for *Show Desktop*; use fn+F11 or remove that system shortcut in *System Settings › Keyboard › Keyboard Shortcuts › Mission Control*.
+
+### Terminal
+
+F4 opens a terminal below the folder view. It starts in the folder you are looking at and follows you when you navigate, as on Linux. The terminal is Konsole's terminal part, bundled with the app.
+
+### Color schemes
+
+*Settings › Window Color Scheme* offers Breeze, Breeze Dark and Breeze Classic. The chosen scheme is remembered and applied completely when Dolphin starts, including the alternating rows of the details view.
+
+### Trash
+
+Move to Trash works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from.
+
+## What's missing
+
+Some of what Dolphin does on Linux is not available in this build yet.
+
+- **Search.** Dolphin's search uses a KDE search worker (`filenamesearch`) that is not built for macOS, so the search bar cannot search yet. The filter bar (Cmd+I), which narrows down the current folder by name, does not depend on it.
+- **Compress and extract** from the context menu. This needs Ark, which is not bundled.
+- **Git integration** (status icons and commands for repositories). This needs dolphin-plugins, which is not bundled.
+- **Tools menu.** *Open Terminal*, *Manage Disk Space Usage* and *Compare Files* start Konsole, Filelight and Kompare, which are not bundled.
+- **Windows shares (SMB), network discovery, phones (MTP, iPhone) and KDE Connect.** SFTP, FTP, WebDAV and fish are included.
+- **Baloo features:** tags, ratings, comments, metadata extracted from documents and media, and tooltips with previews.
+- **Administrator mode** for opening folders as root.
+- **Devices in the Places panel** include internal APFS containers of the startup disk, which Finder hides.
+
+## What may come
+
+These may come later. None of them is promised, and the order follows the feedback so far.
+
+- A search worker based on Spotlight, which would also search inside file contents
+- Use of the macOS Trash itself, so Finder can put files back
+- Ark for compress and extract, and the Git integration from dolphin-plugins
+- *Open Terminal* with the bundled Konsole or with Terminal.app, and hiding tool entries whose apps are missing
+- A cleaner Devices list in the Places panel, and the iCloud Drive folder as a place
+- A signed and notarized app that opens without a warning
+
+## Build it
+
+1. **Prerequisites:** an Apple Silicon Mac with the Xcode Command Line Tools (full Xcode is not needed), Homebrew Python 3.11 or newer, and about 6 GB of free disk space.
+2. **Bootstrap [KDE Craft](https://community.kde.org/Craft).** Craft refuses older Python versions, so use Homebrew's Python explicitly:
+   ```bash
+   curl -L https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py -o CraftBootstrap.py
+   /opt/homebrew/bin/python3 CraftBootstrap.py --prefix ~/CraftRoot --use-defaults
+   ```
+3. **Build, package and post-process.** The script runs in bash, because `craftenv.sh` fails when sourced from zsh. It applies both patches, runs `craft konsole`, `craft -i dolphin` and `craft --package dolphin`, builds the Quick Look plugin and calls `scripts/postprocess.sh`:
+   ```bash
+   scripts/build.sh
+   ```
+   The result is `build/Dolphin-<version>-mac.<revision>-macOS-arm64.dmg` with a `.sha256` file next to it.
+4. **Test:** if a Craft tree exists at `~/CraftRoot`, the F4 terminal starts in `/` and does not follow navigation. Rename the tree (for example to `~/CraftRoot.off`) while testing, and rename it back before the next build, because Craft hardcodes its path.
+
+### macOS-specific extensions and replacements
+
+Claude, Anthropic's AI assistant, implemented the following custom extensions and replacements specifically for this macOS build:
+
+- **Quick Look thumbnailer** (`quicklook-thumbnailer/`): a new KIO thumbnail plugin that renders previews through macOS Quick Look for formats without a KDE thumbnailer on macOS.
+- **Information panel without Baloo** (`patches/dolphin-macos.patch`): the panel is built on macOS, and a small stand-in replaces Baloo's metadata widget.
+- **Text previews by default** (same patch): KDE's text thumbnailer, which highlights code with KSyntaxHighlighting, is enabled unless the user has chosen other plugins.
+- **Color scheme at start** (same patch): the saved color scheme is applied before the first window is created.
+- **Reload after renaming several files** (same patch): the folder is reloaded, so renamed files do not appear twice.
+- **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
+- **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
+
+### Choices and why
 
 - **KDE Craft as the build system.** Craft is KDE's official cross-platform build tool, and KDE publishes a macOS arm64 binary cache for it. Only Dolphin, Konsole and a few Qt modules are compiled locally, so a build takes minutes instead of hours. The KDE Homebrew tap stops at Dolphin 23.08 on KF5, and MacPorts has no KF6.
-- **Konsole as an extra dependency.** Dolphin's terminal panel is compiled in on macOS (`HAVE_TERMINAL`), but it needs `konsolepart` at runtime. The patch in `patches/` makes Konsole a runtime dependency of Dolphin, so Craft bundles it. Konsole is not in the macOS binary cache and is built from source.
+- **Konsole as an extra dependency.** Dolphin's terminal panel is compiled in on macOS (`HAVE_TERMINAL`), but it needs `konsolepart` at runtime. `patches/craft-blueprint-dolphin.patch` makes Konsole a runtime dependency of Dolphin, so Craft bundles it. Konsole is not in the macOS binary cache and is built from source.
+- **Information panel without Baloo.** Upstream builds the information panel only with Baloo, which supports Linux and FreeBSD only. `patches/dolphin-macos.patch` builds the panel on macOS anyway and replaces Baloo's metadata widget with a small stand-in that shows basic file information.
+- **Text previews enabled by default.** KIO excludes its text thumbnailer from the default plugin list. The patch adds it to Dolphin's defaults on macOS, because it renders the first page of text and source files with syntax highlighting. Users can still switch it off in the preview settings.
+- **Color scheme applied before the first window.** Upstream applies the saved color scheme only while the main window is being built, so some views keep the default palette until the scheme is changed by hand. The patch applies it right after the application starts and uses a single color scheme manager instead of two.
+- **Reload after renaming several files.** On Linux, KIO announces renames to all open views over D-Bus (KDirNotify), which is not available in this build. After a batch rename, the folder watcher then adds the new names while the old entries stay, so every file appears twice until the folder is opened again. On macOS the patch reloads the folder once the batch rename has finished and keeps the renamed files selected.
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
 - **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version.
 - **Quick Look instead of more KDE thumbnailers.** KDE's PDF and RAW thumbnailers (kdegraphics-thumbnailers) have no Craft blueprint. A small KIO plugin that asks macOS Quick Look covers these formats and more, and it shows the same previews as Finder on each Mac.
 - **Plugin location `Contents/MacOS/kf6/thumbcreator`.** KIO assigns each MIME type to the first plugin it finds, and this folder is searched before `Contents/PlugIns`. That lets the Quick Look plugin win over `opendocumentthumbnail` for Microsoft Office files, because that plugin only reads embedded thumbnails, which most Office files lack. 3MF is left to `opendocumentthumbnail`, because Quick Look has no 3MF thumbnails.
 - **Signing.** The bundle is signed ad hoc after post-processing. A Developer ID and notarization would remove the Gatekeeper step but require a paid Apple developer account.
 - **Compression.** The DMG uses ULMO (LZMA), which is about 20 % smaller than the default UDZO.
+- **Version numbers.** This build forks a given Dolphin release and adds to it, so a release is numbered as the Dolphin version plus a revision of this build, for example `26.08.3-mac.1`. The revision is kept in `MAC_REVISION`, counts up with every macOS build of the same Dolphin version and starts again at 1 with a new one. Inside the bundle, the short version is the Dolphin version (`26.08.3`) and the build version adds the revision (`26.08.3.1`). Each release also carries the DMG as `Dolphin-macOS-arm64.dmg`, so the download link stays the same.
 
-## Build recipe
+### Repository layout
 
-1. **Prerequisites:** an Apple Silicon Mac with the Xcode Command Line Tools (full Xcode is not needed), Homebrew Python 3.11 or newer, and about 6 GB of free disk space.
-2. **Bootstrap Craft.** Craft refuses older Python versions, so use Homebrew's Python explicitly:
-   ```bash
-   curl -L https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py -o CraftBootstrap.py
-   /opt/homebrew/bin/python3 CraftBootstrap.py --prefix ~/CraftRoot --use-defaults
-   ```
-3. **Build, package and post-process.** The script runs in bash, because `craftenv.sh` fails when sourced from zsh. It applies the blueprint patch, runs `craft konsole dolphin` and `craft --package dolphin`, builds the Quick Look plugin and calls `scripts/postprocess.sh`:
-   ```bash
-   scripts/build.sh
-   ```
-   The result is `build/Dolphin-<version>-macOS-arm64.dmg` with a `.sha256` file next to it.
-4. **Test:** rename `~/CraftRoot` before testing the F4 terminal (see the limitations above), and rename it back before the next build, because Craft hardcodes its path.
-
-## Repository layout
-
+- `MAC_REVISION`: the revision of this build on top of the Dolphin version.
 - `scripts/build.sh`: the end-to-end build after the Craft bootstrap.
 - `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, signing, ULMO).
-- `patches/dolphin-bundle-konsole.patch`: adds Konsole as a runtime dependency in Craft's Dolphin blueprint.
+- `patches/craft-blueprint-dolphin.patch`: adds Konsole as a runtime dependency to Craft's Dolphin blueprint and registers the source patch.
+- `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename).
 - `quicklook-thumbnailer/`: the KIO thumbnail plugin (C++ and Objective-C++, KF6).
 
-## Source code and licenses
+## Licence
 
-- Dolphin, Konsole, the KDE Frameworks, Qt, FFmpeg and the other bundled components are licensed under their own terms (mostly GPL and LGPL). Their source code is available from [invent.kde.org](https://invent.kde.org), [download.kde.org](https://download.kde.org) and the respective upstream projects. Craft keeps the exact source archives it used in `~/CraftRoot/download/archives`.
-- The files in this repository are licensed under the GPL-3.0-or-later (see `LICENSE`), except for the download button.
+- Dolphin for macOS is free software under the [GNU General Public License](LICENSE), version 3 or later, except for the download button.
 - The download button `assets/download-dolphin.png` is derived from Dolphin's app icon (© 2016 Alessandro Longo, 2025 Darshan Phaldesai) and keeps its license, LGPL-3.0-only or a later LGPL version accepted by KDE e.V.
-- This project is not affiliated with KDE e.V.
+- The app you download carries Dolphin, Konsole, the KDE Frameworks, Qt, FFmpeg and other libraries under their own licences (mostly GPL and LGPL). Their source code is available from [invent.kde.org](https://invent.kde.org), [download.kde.org](https://download.kde.org) and the respective upstream projects. Craft keeps the exact source archives it used in `~/CraftRoot/download/archives`.
+- KDE, Plasma and Dolphin are trademarks of KDE e.V. Mac, macOS, Finder and Quick Look are trademarks of Apple Inc.

@@ -5,13 +5,16 @@
 #   3. adds the Quick Look thumbnailer plugin and rewrites its library paths,
 #   4. re-signs the bundle ad hoc and builds a compressed (ULMO) DMG.
 #
-# Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <output.dmg> <version>
+# Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <output.dmg> <dolphin-version> <mac-revision>
+#        e.g. ... 26.08.3 1   ->  release version 26.08.3-mac.1, bundle version 26.08.3.1
 set -euo pipefail
 
 CRAFT_DMG="$1"
 PLUGIN_SO="$2"
 OUT_DMG="$3"
 VERSION="$4"
+REVISION="$5"
+RELEASE="$VERSION-mac.$REVISION"
 
 [ -e "$OUT_DMG" ] && { echo "Refusing to overwrite existing $OUT_DMG" >&2; exit 1; }
 
@@ -32,9 +35,9 @@ cp -p "$APP/Contents/MacOS/kf6/kioworker" "$APP/Contents/MacOS/kioworker"
 # 2. Bundle metadata (Craft leaves identifier, name and version empty).
 PLIST="$APP/Contents/Info.plist"
 for kv in "CFBundleIdentifier:org.kde.dolphin" "CFBundleName:Dolphin" \
-          "CFBundleShortVersionString:$VERSION" "CFBundleVersion:$VERSION" \
-          "CFBundleLongVersionString:$VERSION" \
-          "CFBundleGetInfoString:Dolphin $VERSION (KDE), built with KDE Craft"; do
+          "CFBundleShortVersionString:$VERSION" "CFBundleVersion:$VERSION.$REVISION" \
+          "CFBundleLongVersionString:$RELEASE" \
+          "CFBundleGetInfoString:Dolphin $RELEASE (KDE Dolphin $VERSION, built with KDE Craft)"; do
     /usr/libexec/PlistBuddy -c "Set :${kv%%:*} ${kv#*:}" "$PLIST"
 done
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Dolphin" "$PLIST" 2>/dev/null || true
@@ -70,6 +73,6 @@ done
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep "$APP"
 ln -s /Applications "$WORK/Applications"
-hdiutil create -volname "Dolphin $VERSION" -srcfolder "$WORK" -format ULMO "$OUT_DMG" >/dev/null
+hdiutil create -volname "Dolphin $RELEASE" -srcfolder "$WORK" -format ULMO "$OUT_DMG" >/dev/null
 ( cd "$(dirname "$OUT_DMG")" && shasum -a 256 "$(basename "$OUT_DMG")" > "$(basename "$OUT_DMG").sha256" )
 echo "Created $OUT_DMG"

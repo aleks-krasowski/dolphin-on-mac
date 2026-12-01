@@ -1,0 +1,522 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 58266d1..f7dd234 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -149,6 +149,15 @@ else ()
+     message(WARNING "Baloo packages not found. They are needed for the metadata features of Dolphin (including the information panel).")
+ endif()
+ 
++# dolphin-on-mac: the information panel is also built on macOS without Baloo,
++# and it needs Qt Multimedia for its video previews.
++if (APPLE AND NOT HAVE_BALOO)
++    find_package(Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED COMPONENTS
++        Multimedia
++        MultimediaWidgets
++    )
++endif()
++
+ # TODO: drop HAVE_TERMINAL once we are sure the terminal panel works on Windows too.
+ if(WIN32)
+     set(HAVE_TERMINAL FALSE)
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 319c551..24d8872 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -424,7 +424,13 @@ target_sources(dolphinstatic PRIVATE
+     global.h
+ )
+ 
+-if(HAVE_BALOO)
++if(HAVE_BALOO OR APPLE)
++    if(NOT HAVE_BALOO)
++        target_sources(dolphinstatic PRIVATE
++            panels/information/filemetadatashim.cpp
++            panels/information/filemetadatashim.h
++        )
++    endif()
+     target_sources(dolphinstatic PRIVATE
+         panels/information/informationpanel.cpp
+         panels/information/informationpanelcontent.cpp
+diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
+index c8e7e5f..4144de5 100644
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -149,7 +149,7 @@ DolphinMainWindow::DolphinMainWindow()
+     setStateConfigGroup("State");
+ 
+ #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+-    new KColorSchemeManager(this); // Sets a sensible color scheme which fixes unreadable icons and text on Windows.
++    KColorSchemeManager::instance(); // Sets a sensible color scheme which fixes unreadable icons and text on Windows.
+ #endif
+ 
+     connect(&DolphinNewFileMenuObserver::instance(), &DolphinNewFileMenuObserver::errorMessage, this, &DolphinMainWindow::showErrorMessage);
+@@ -319,7 +319,7 @@ bool DolphinMainWindow::isFoldersPanelEnabled() const
+ 
+ bool DolphinMainWindow::isInformationPanelEnabled() const
+ {
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+     return actionCollection()->action(QStringLiteral("show_information_panel"))->isChecked();
+ #else
+     return false;
+@@ -2350,7 +2350,7 @@ void DolphinMainWindow::setupDockWidgets()
+     infoDock->setObjectName(QStringLiteral("infoDock"));
+     infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+ 
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+     InformationPanel *infoPanel = new InformationPanel(infoDock);
+     infoPanel->setCustomContextMenuActions({lockLayoutAction});
+     connect(infoPanel, &InformationPanel::urlActivated, this, &DolphinMainWindow::handleUrl);
+@@ -2371,7 +2371,7 @@ void DolphinMainWindow::setupDockWidgets()
+                                           "<para>To show or "
+                                           "hide panels like this go to <interface>Menu|Panels</interface> "
+                                           "or <interface>View|Panels</interface>.</para>");
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+     actionCollection()
+         ->action(QStringLiteral("show_information_panel"))
+         ->setWhatsThis(xi18nc("@info:whatsthis",
+@@ -2574,7 +2574,7 @@ void DolphinMainWindow::setupDockWidgets()
+     panelsMenu->setPopupMode(QToolButton::InstantPopup);
+     const KActionCollection *ac = actionCollection();
+     panelsMenu->addAction(ac->action(QStringLiteral("show_places_panel")));
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+     panelsMenu->addAction(ac->action(QStringLiteral("show_information_panel")));
+ #endif
+     panelsMenu->addAction(ac->action(QStringLiteral("show_folders_panel")));
+diff --git a/src/dolphinmainwindow.h b/src/dolphinmainwindow.h
+index 50e944f..f2543cc 100644
+--- a/src/dolphinmainwindow.h
++++ b/src/dolphinmainwindow.h
+@@ -19,7 +19,7 @@
+ #include <kio/fileundomanager.h>
+ #include <kxmlguiwindow.h>
+ 
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+ #include "panels/information/informationpanel.h"
+ #endif
+ 
+diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
+index 6f86e1b..c906223 100644
+--- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
++++ b/src/kitemviews/kfileitemmodelrolesupdater.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "kfileitemmodelrolesupdater.h"
++#include "previewpluginsdefault.h"
+ 
+ #include "dolphindebug.h"
+ #include "kfileitemmodel.h"
+@@ -96,7 +97,7 @@ KFileItemModelRolesUpdater::KFileItemModelRolesUpdater(KFileItemModel *model, QO
+     Q_ASSERT(model);
+ 
+     const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
+-    m_enabledPlugins = globalConfig.readEntry("Plugins", KIO::PreviewJob::defaultPlugins());
++    m_enabledPlugins = globalConfig.readEntry("Plugins", DolphinMac::defaultPreviewPlugins());
+ 
+     connect(m_model, &KFileItemModel::itemsInserted, this, &KFileItemModelRolesUpdater::slotItemsInserted);
+     connect(m_model, &KFileItemModel::itemsRemoved, this, &KFileItemModelRolesUpdater::slotItemsRemoved);
+diff --git a/src/main.cpp b/src/main.cpp
+index 3c89f98..f8eee65 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -31,6 +31,7 @@
+ #if HAVE_STYLE_MANAGER
+ #include <KStyleManager>
+ #endif
++#include <KColorSchemeManager>
+ 
+ #include <QApplication>
+ #include <QCommandLineParser>
+@@ -90,6 +91,14 @@ int main(int argc, char **argv)
+ #endif
+ #endif
+ 
++#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
++    /**
++     * Apply the saved color scheme before any window exists, so that every view
++     * (including the alternating rows of the details view) starts with the right palette.
++     */
++    KColorSchemeManager::instance();
++#endif
++
+     KLocalizedString::setApplicationDomain(dolphinTranslationDomain);
+ 
+     KAboutData aboutData(QStringLiteral("dolphin"),
+diff --git a/src/panels/information/filemetadatashim.cpp b/src/panels/information/filemetadatashim.cpp
+new file mode 100644
+index 0000000..53ca445
+--- /dev/null
++++ b/src/panels/information/filemetadatashim.cpp
+@@ -0,0 +1,102 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Sebastian Lapuschkin
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "filemetadatashim.h"
++
++#include <KFormat>
++#include <KLocalizedString>
++
++#include <QFormLayout>
++#include <QLabel>
++
++namespace Baloo
++{
++FileMetaDataWidget::FileMetaDataWidget(QWidget *parent)
++    : QWidget(parent)
++    , m_layout(new QFormLayout(this))
++{
++    m_layout->setContentsMargins(0, 0, 0, 0);
++    m_layout->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
++    m_layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
++}
++
++void FileMetaDataWidget::setItems(const KFileItemList &items)
++{
++    m_items = items;
++    rebuild();
++}
++
++KFileItemList FileMetaDataWidget::items() const
++{
++    return m_items;
++}
++
++void FileMetaDataWidget::setDateFormat(DateFormats format)
++{
++    m_dateFormat = format;
++    rebuild();
++}
++
++void FileMetaDataWidget::setConfigurationMode(ConfigurationMode)
++{
++    // Without Baloo there are no optional properties to choose from.
++}
++
++void FileMetaDataWidget::rebuild()
++{
++    while (m_layout->rowCount() > 0) {
++        m_layout->removeRow(0);
++    }
++
++    auto addRow = [this](const QString &label, const QString &value) {
++        if (value.isEmpty()) {
++            return;
++        }
++        auto *nameLabel = new QLabel(label, this);
++        nameLabel->setForegroundRole(QPalette::PlaceholderText);
++        auto *valueLabel = new QLabel(value, this);
++        valueLabel->setWordWrap(true);
++        valueLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
++        m_layout->addRow(nameLabel, valueLabel);
++    };
++
++    const QLocale locale;
++    const auto dateFormat = static_cast<QLocale::FormatType>(m_dateFormat);
++    const KFormat format;
++
++    if (m_items.count() == 1) {
++        const KFileItem &item = m_items.first();
++        addRow(i18nc("@label", "Type:"), item.mimeComment());
++        if (!item.isDir()) {
++            addRow(i18nc("@label", "Size:"), format.formatByteSize(item.size()));
++        }
++        addRow(i18nc("@label", "Modified:"), locale.toString(item.time(KFileItem::ModificationTime), dateFormat));
++        addRow(i18nc("@label", "Created:"), locale.toString(item.time(KFileItem::CreationTime), dateFormat));
++        if (item.isLink()) {
++            addRow(i18nc("@label", "Link to:"), item.linkDest());
++        }
++        const QUrl folder = item.url().adjusted(QUrl::RemoveFilename | QUrl::StripTrailingSlash);
++        addRow(i18nc("@label", "Location:"), folder.toDisplayString(QUrl::PreferLocalFile));
++        addRow(i18nc("@label", "Permissions:"), item.permissionsString());
++        addRow(i18nc("@label", "Owner:"), item.user());
++    } else if (m_items.count() > 1) {
++        KIO::filesize_t totalSize = 0;
++        int files = 0;
++        for (const KFileItem &item : std::as_const(m_items)) {
++            if (!item.isDir()) {
++                ++files;
++                totalSize += item.size();
++            }
++        }
++        addRow(i18nc("@label", "Selected:"), i18np("1 item", "%1 items", m_items.count()));
++        if (files > 0) {
++            addRow(i18nc("@label", "Total size:"), format.formatByteSize(totalSize));
++        }
++    }
++}
++}
++
++#include "moc_filemetadatashim.cpp"
+diff --git a/src/panels/information/filemetadatashim.h b/src/panels/information/filemetadatashim.h
+new file mode 100644
+index 0000000..133298b
+--- /dev/null
++++ b/src/panels/information/filemetadatashim.h
+@@ -0,0 +1,60 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Sebastian Lapuschkin
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#ifndef FILEMETADATASHIM_H
++#define FILEMETADATASHIM_H
++
++#include <KFileItem>
++
++#include <QLocale>
++#include <QUrl>
++#include <QWidget>
++
++class QFormLayout;
++
++/*
++ * Minimal stand-in for Baloo::FileMetaDataWidget on platforms without Baloo
++ * (macOS). It shows basic file information derived from KFileItem, so the
++ * Information panel with its large preview can be built there as well.
++ */
++namespace Baloo
++{
++enum class DateFormats {
++    LongFormat = QLocale::LongFormat,
++    ShortFormat = QLocale::ShortFormat,
++};
++
++enum class ConfigurationMode {
++    ReStart,
++    Accept,
++    Cancel,
++};
++
++class FileMetaDataWidget : public QWidget
++{
++    Q_OBJECT
++
++public:
++    explicit FileMetaDataWidget(QWidget *parent = nullptr);
++
++    void setItems(const KFileItemList &items);
++    KFileItemList items() const;
++    void setDateFormat(DateFormats format);
++    void setConfigurationMode(ConfigurationMode mode);
++
++Q_SIGNALS:
++    void urlActivated(const QUrl &url);
++
++private:
++    void rebuild();
++
++    KFileItemList m_items;
++    DateFormats m_dateFormat = DateFormats::LongFormat;
++    QFormLayout *m_layout;
++};
++}
++
++#endif
+diff --git a/src/panels/information/informationpanel.cpp b/src/panels/information/informationpanel.cpp
+index e540cf8..3ebc449 100644
+--- a/src/panels/information/informationpanel.cpp
++++ b/src/panels/information/informationpanel.cpp
+@@ -16,7 +16,11 @@
+ #include <KJobWidgets>
+ #include <KLocalizedString>
+ 
++#if HAVE_BALOO
+ #include <Baloo/FileMetaDataWidget>
++#else
++#include "filemetadatashim.h"
++#endif
+ 
+ #include <QApplication>
+ #include <QMenu>
+diff --git a/src/panels/information/informationpanelcontent.cpp b/src/panels/information/informationpanelcontent.cpp
+index cdd98f5..dab01ab 100644
+--- a/src/panels/information/informationpanelcontent.cpp
++++ b/src/panels/information/informationpanelcontent.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "informationpanelcontent.h"
++#include "previewpluginsdefault.h"
+ 
+ #include <KConfigGroup>
+ #include <KIO/PreviewJob>
+@@ -21,7 +22,11 @@
+ #include <QStyle>
+ #include <QTextDocument>
+ 
++#if HAVE_BALOO
+ #include <Baloo/FileMetaDataWidget>
++#else
++#include "filemetadatashim.h"
++#endif
+ 
+ #include <QDialogButtonBox>
+ #include <QGesture>
+@@ -177,7 +182,7 @@ void InformationPanelContent::refreshPixmapView()
+     m_outdatedPreviewTimer->start();
+ 
+     const KConfigGroup globalConfig(KSharedConfig::openConfig(), "PreviewSettings");
+-    const QStringList plugins = globalConfig.readEntry("Plugins", KIO::PreviewJob::defaultPlugins());
++    const QStringList plugins = globalConfig.readEntry("Plugins", DolphinMac::defaultPreviewPlugins());
+     m_previewJob = new KIO::PreviewJob(KFileItemList() << m_item, QSize(m_preview->width(), m_preview->height()), &plugins);
+     m_previewJob->setScaleType(KIO::PreviewJob::Unscaled);
+     m_previewJob->setIgnoreMaximumSize(m_item.isLocalFile() && !m_item.isSlow());
+diff --git a/src/previewpluginsdefault.h b/src/previewpluginsdefault.h
+new file mode 100644
+index 0000000..516775a
+--- /dev/null
++++ b/src/previewpluginsdefault.h
+@@ -0,0 +1,33 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Sebastian Lapuschkin
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#ifndef PREVIEWPLUGINSDEFAULT_H
++#define PREVIEWPLUGINSDEFAULT_H
++
++#include <KIO/PreviewJob>
++
++#include <QStringList>
++
++namespace DolphinMac
++{
++/*
++ * The preview plugins Dolphin enables when the user has not chosen any.
++ * On macOS this adds KDE's text thumbnailer, which renders the first page of
++ * text and source files with syntax highlighting. KIO leaves it out by default.
++ */
++inline QStringList defaultPreviewPlugins()
++{
++    QStringList plugins = KIO::PreviewJob::defaultPlugins();
++#ifdef Q_OS_MACOS
++    if (!plugins.contains(QStringLiteral("textthumbnail"))) {
++        plugins.append(QStringLiteral("textthumbnail"));
++    }
++#endif
++    return plugins;
++}
++}
++
++#endif
+diff --git a/src/settings/interface/interfacesettingspage.cpp b/src/settings/interface/interfacesettingspage.cpp
+index 34ac768..ebab863 100644
+--- a/src/settings/interface/interfacesettingspage.cpp
++++ b/src/settings/interface/interfacesettingspage.cpp
+@@ -11,7 +11,7 @@
+ #include "previewssettingspage.h"
+ #include "statusandlocationbarssettingspage.h"
+ 
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+ #include "panelsettingspage.h"
+ #endif
+ 
+@@ -47,7 +47,7 @@ InterfaceSettingsPage::InterfaceSettingsPage(QWidget *parent)
+     tabWidget->addTab(confirmationsPage, i18nc("@title:tab Confirmations settings", "Confirmations"));
+     connect(confirmationsPage, &ConfirmationsSettingsPage::changed, this, &InterfaceSettingsPage::changed);
+ 
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+     // initialize 'Panel' tab
+     PanelSettingsPage *panelPage = new PanelSettingsPage(tabWidget);
+     tabWidget->addTab(panelPage, i18nc("@title:tab Panels settings", "Panels"));
+@@ -63,7 +63,7 @@ InterfaceSettingsPage::InterfaceSettingsPage(QWidget *parent)
+     m_pages.append(previewsPage);
+     m_pages.append(confirmationsPage);
+ 
+-#if HAVE_BALOO
++#if HAVE_BALOO || defined(Q_OS_MACOS)
+     m_pages.append(panelPage);
+ #endif
+ 
+diff --git a/src/settings/interface/previewssettingspage.cpp b/src/settings/interface/previewssettingspage.cpp
+index df10961..08fdf85 100644
+--- a/src/settings/interface/previewssettingspage.cpp
++++ b/src/settings/interface/previewssettingspage.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "previewssettingspage.h"
++#include "previewpluginsdefault.h"
+ 
+ #include "dolphin_generalsettings.h"
+ #include "settings/servicemodel.h"
+@@ -224,7 +225,7 @@ void PreviewsSettingsPage::loadPreviewPlugins()
+ void PreviewsSettingsPage::loadSettings()
+ {
+     const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
+-    m_enabledPreviewPlugins = globalConfig.readEntry("Plugins", KIO::PreviewJob::defaultPlugins());
++    m_enabledPreviewPlugins = globalConfig.readEntry("Plugins", DolphinMac::defaultPreviewPlugins());
+ 
+     const qulonglong defaultLocalPreview = static_cast<qulonglong>(DefaultMaxLocalPreviewSize) * 1024 * 1024;
+     const qulonglong maxLocalByteSize = globalConfig.readEntry("MaximumSize", defaultLocalPreview);
+diff --git a/src/views/dolphinitemlistview.cpp b/src/views/dolphinitemlistview.cpp
+index 937733b..7e8095f 100644
+--- a/src/views/dolphinitemlistview.cpp
++++ b/src/views/dolphinitemlistview.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "dolphinitemlistview.h"
++#include "previewpluginsdefault.h"
+ 
+ #include "dolphin_compactmodesettings.h"
+ #include "dolphin_contentdisplaysettings.h"
+@@ -117,7 +118,7 @@ void DolphinItemListView::readSettings()
+     updateGridSize();
+ 
+     const KConfigGroup globalConfig(KSharedConfig::openConfig(), QStringLiteral("PreviewSettings"));
+-    setEnabledPlugins(globalConfig.readEntry("Plugins", KIO::PreviewJob::defaultPlugins()));
++    setEnabledPlugins(globalConfig.readEntry("Plugins", DolphinMac::defaultPreviewPlugins()));
+     endTransaction();
+ }
+ 
+diff --git a/src/views/dolphinview.cpp b/src/views/dolphinview.cpp
+index d61858f..6e32283 100644
+--- a/src/views/dolphinview.cpp
++++ b/src/views/dolphinview.cpp
+@@ -888,6 +888,12 @@ void DolphinView::renameSelectedItems()
+                 }
+             }
+ 
++#ifdef Q_OS_MACOS
++            // dolphin-on-mac: KIO cannot announce renames over D-Bus here, so the directory
++            // lister keeps the old entries next to the new ones. Reload to resync the view;
++            // the selection below is applied once the reload has finished.
++            reload();
++#endif
+             forceUrlsSelection(urls.first(), urls);
+             updateSelectionState();
+         });
+diff --git a/src/views/tooltips/tooltipmanager.cpp b/src/views/tooltips/tooltipmanager.cpp
+index 0f540e1..bf14cab 100644
+--- a/src/views/tooltips/tooltipmanager.cpp
++++ b/src/views/tooltips/tooltipmanager.cpp
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "tooltipmanager.h"
++#include "previewpluginsdefault.h"
+ 
+ #include "dolphinfilemetadatawidget.h"
+ 
+@@ -134,7 +135,7 @@ void ToolTipManager::startContentRetrieval()
+     m_fileMetaDataWidget->setPreview(QPixmap());
+ 
+     const KConfigGroup globalConfig(KSharedConfig::openConfig(), QLatin1String("PreviewSettings"));
+-    const QStringList plugins = globalConfig.readEntry("Plugins", KIO::PreviewJob::defaultPlugins());
++    const QStringList plugins = globalConfig.readEntry("Plugins", DolphinMac::defaultPreviewPlugins());
+     KIO::PreviewJob *job = new KIO::PreviewJob(KFileItemList() << m_item, QSize(512, 512), &plugins);
+     job->setDevicePixelRatio(m_fileMetaDataWidget->devicePixelRatioF());
+     job->setIgnoreMaximumSize(m_item.isLocalFile() && !m_item.isSlow());

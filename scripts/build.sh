@@ -2,7 +2,7 @@
 # Builds the Dolphin DMG end to end, assuming KDE Craft is already bootstrapped
 # (see README, "Build recipe", steps 1 and 2).
 #
-# Usage: scripts/build.sh            (output: build/Dolphin-<version>-macOS-arm64.dmg)
+# Usage: scripts/build.sh            (output: build/Dolphin-<version>-mac.<revision>-macOS-arm64.dmg)
 # Env:   CRAFT_ROOT        default ~/CraftRoot
 #        CRAFT_PYTHON_BIN  default /opt/homebrew/bin/python3 (Craft needs Python >= 3.11)
 set -euo pipefail
@@ -18,9 +18,12 @@ set +eu
 source "$CRAFT_ROOT/craft/craftenv.sh"
 set -eu
 
-# Make Konsole a runtime dependency of Dolphin, so konsolepart (F4 terminal) gets bundled.
+# Adjust Craft's Dolphin blueprint: bundle Konsole (konsolepart for the F4 terminal) and apply
+# patches/dolphin-macos.patch to the Dolphin sources (information panel without Baloo,
+# color scheme applied before the first window).
 BLUEPRINTS="$CRAFT_ROOT/etc/blueprints/locations/craft-blueprints-kde"
-PATCH="$REPO/patches/dolphin-bundle-konsole.patch"
+cp "$REPO/patches/dolphin-macos.patch" "$BLUEPRINTS/kde/applications/dolphin/"
+PATCH="$REPO/patches/craft-blueprint-dolphin.patch"
 if git -C "$BLUEPRINTS" apply --check "$PATCH" 2>/dev/null; then
     git -C "$BLUEPRINTS" apply "$PATCH"
 elif ! git -C "$BLUEPRINTS" apply --reverse --check "$PATCH" 2>/dev/null; then
@@ -28,18 +31,25 @@ elif ! git -C "$BLUEPRINTS" apply --reverse --check "$PATCH" 2>/dev/null; then
     exit 1
 fi
 
-craft konsole dolphin
+craft konsole
+# -i rebuilds Dolphin even if an unpatched build is already installed.
+craft -i dolphin
 craft --package dolphin
 
 CRAFT_DMG="$(ls -t "$CRAFT_ROOT"/tmp/dolphin-*-macos-clang-arm64.dmg | head -1)"
 VERSION="$(basename "$CRAFT_DMG" | sed -E 's/^dolphin-([0-9.]+)-macos.*/\1/')"
 
+# Configure from scratch; a stale CMake cache (e.g. after moving the repo) would abort the build.
+rm -rf "$REPO/build/quicklook"
 cmake -S "$REPO/quicklook-thumbnailer" -B "$REPO/build/quicklook" -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$CRAFT_ROOT" \
       -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
 cmake --build "$REPO/build/quicklook" --clean-first
 
-OUT="$REPO/build/Dolphin-$VERSION-macOS-arm64.dmg"
+# Release version = Dolphin version + our own revision (MAC_REVISION), e.g. 26.08.3-mac.1.
+# Reset MAC_REVISION to 1 when moving to a new Dolphin version.
+REVISION="$(tr -d '[:space:]' < "$REPO/MAC_REVISION")"
+OUT="$REPO/build/Dolphin-$VERSION-mac.$REVISION-macOS-arm64.dmg"
 rm -f "$OUT" "$OUT.sha256"
 "$REPO/scripts/postprocess.sh" "$CRAFT_DMG" \
-    "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" "$OUT" "$VERSION"
+    "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" "$OUT" "$VERSION" "$REVISION"
