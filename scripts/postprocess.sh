@@ -42,6 +42,15 @@ for kv in "CFBundleIdentifier:org.kde.dolphin" "CFBundleName:Dolphin" \
 done
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Dolphin" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST" 2>/dev/null || true
+# Texts macOS shows when Dolphin first opens a protected folder or drive.
+for kv in "NSDesktopFolderUsageDescription:Dolphin shows and manages the files in your Desktop folder." \
+          "NSDocumentsFolderUsageDescription:Dolphin shows and manages the files in your Documents folder." \
+          "NSDownloadsFolderUsageDescription:Dolphin shows and manages the files in your Downloads folder." \
+          "NSRemovableVolumesUsageDescription:Dolphin shows and manages the files on removable drives." \
+          "NSNetworkVolumesUsageDescription:Dolphin shows and manages the files on network drives."; do
+    /usr/libexec/PlistBuddy -c "Delete :${kv%%:*}" "$PLIST" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Add :${kv%%:*} string ${kv#*:}" "$PLIST"
+done
 
 # 3. Quick Look thumbnailer. KIO assigns each MIME type to the first plugin it finds, and
 #    Contents/MacOS is searched before Contents/PlugIns. Installing it there lets it win over

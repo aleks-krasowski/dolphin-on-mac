@@ -75,6 +75,14 @@ F4 opens a terminal below the folder view. It starts in the folder you are looki
 
 *Settings › Window Color Scheme* offers Breeze, Breeze Dark and Breeze Classic. The chosen scheme is remembered and applied completely when Dolphin starts, including the alternating rows of the details view.
 
+### Windows and the Dock
+
+Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon.
+
+### Privacy prompts
+
+macOS asks once before Dolphin may open folders such as Desktop, Documents or Downloads, or removable and network drives. Because the app is signed ad hoc, macOS treats every new version as a new app and asks again after an update. Granting Dolphin *Full Disk Access* in *System Settings › Privacy & Security* avoids the individual prompts, but it also has to be granted again after an update.
+
 ### Trash
 
 Move to Trash works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from.
@@ -127,6 +135,9 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Text previews by default** (same patch): KDE's text thumbnailer, which highlights code with KSyntaxHighlighting, is enabled unless the user has chosen other plugins.
 - **Color scheme at start** (same patch): the saved color scheme is applied before the first window is created.
 - **Reload after renaming several files** (same patch): the folder is reloaded, so renamed files do not appear twice.
+- **New windows and the Dock menu** (same patch): new windows open in the running app, and the Dock icon offers *New Window*.
+- **Touch gestures off on the Mac** (same patch): Dolphin's touch-screen gestures are disabled, because trackpad contacts could trigger them.
+- **Crash guard for accessibility** (same patch): a check that keeps Dolphin from crashing when the file view gets the focus.
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
 - **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
 
@@ -138,8 +149,11 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Text previews enabled by default.** KIO excludes its text thumbnailer from the default plugin list. The patch adds it to Dolphin's defaults on macOS, because it renders the first page of text and source files with syntax highlighting. Users can still switch it off in the preview settings.
 - **Color scheme applied before the first window.** Upstream applies the saved color scheme only while the main window is being built, so some views keep the default palette until the scheme is changed by hand. The patch applies it right after the application starts and uses a single color scheme manager instead of two.
 - **Reload after renaming several files.** On Linux, KIO announces renames to all open views over D-Bus (KDirNotify), which is not available in this build. After a batch rename, the folder watcher then adds the new names while the old entries stay, so every file appears twice until the folder is opened again. On macOS the patch reloads the folder once the batch rename has finished and keeps the renamed files selected.
+- **New windows in the running app.** Upstream opens a new window by starting a second `dolphin` process. On macOS that program is not on the search path, and a second process would get a Dock icon of its own. The patch opens new windows in the running app instead and adds *New Window* to the Dock menu.
+- **Touch gestures off on the Mac.** Dolphin's file view has gestures for touch screens; a two-finger tap, for example, toggles the selection like Ctrl+click. Qt can report trackpad contacts as touch input, so on a Mac the two-finger click for the context menu could also trigger that gesture, and the view sometimes stopped reacting to double-clicks or right-clicks until a restart. Macs have no touch screens, so the patch disables these gestures on macOS. This is the most likely cause of those reports, but it is not proven yet.
+- **Crash guard for accessibility.** When the file view gets the focus, Dolphin asks for the view's accessibility object and used it without checks; on macOS this crashed twice in testing. The patch checks that the view still exists and that the object has the expected type.
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
-- **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version.
+- **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version, and the texts for the macOS privacy prompts are added.
 - **Quick Look instead of more KDE thumbnailers.** KDE's PDF and RAW thumbnailers (kdegraphics-thumbnailers) have no Craft blueprint. A small KIO plugin that asks macOS Quick Look covers these formats and more, and it shows the same previews as Finder on each Mac.
 - **Plugin location `Contents/MacOS/kf6/thumbcreator`.** KIO assigns each MIME type to the first plugin it finds, and this folder is searched before `Contents/PlugIns`. That lets the Quick Look plugin win over `opendocumentthumbnail` for Microsoft Office files, because that plugin only reads embedded thumbnails, which most Office files lack. 3MF is left to `opendocumentthumbnail`, because Quick Look has no 3MF thumbnails.
 - **Signing.** The bundle is signed ad hoc after post-processing. A Developer ID and notarization would remove the Gatekeeper step but require a paid Apple developer account.

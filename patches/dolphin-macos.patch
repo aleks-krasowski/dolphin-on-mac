@@ -38,7 +38,7 @@ index 319c551..24d8872 100644
          panels/information/informationpanel.cpp
          panels/information/informationpanelcontent.cpp
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
-index c8e7e5f..4144de5 100644
+index c8e7e5f..89e5f95 100644
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
 @@ -149,7 +149,7 @@ DolphinMainWindow::DolphinMainWindow()
@@ -59,7 +59,61 @@ index c8e7e5f..4144de5 100644
      return actionCollection()->action(QStringLiteral("show_information_panel"))->isChecked();
  #else
      return false;
-@@ -2350,7 +2350,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -451,9 +451,29 @@ void DolphinMainWindow::updateFilterBarAction(bool show)
+     toggleFilterBarAction->setChecked(show);
+ }
+ 
++#ifdef Q_OS_MACOS
++namespace
++{
++// dolphin-on-mac: open new windows in this process. Upstream starts a second "dolphin"
++// process, which on macOS is not on the PATH and would get a Dock icon of its own.
++void openWindowInThisProcess(const QList<QUrl> &urls)
++{
++    auto *window = new DolphinMainWindow();
++    window->openDirectories(urls.isEmpty() ? QList<QUrl>{Dolphin::homeUrl()} : urls, false);
++    window->show();
++    window->raise();
++    window->QWidget::activateWindow();
++}
++}
++#endif
++
+ void DolphinMainWindow::openNewMainWindow()
+ {
++#ifdef Q_OS_MACOS
++    openWindowInThisProcess({m_activeViewContainer->url()});
++#else
+     Dolphin::openNewWindow({m_activeViewContainer->url()}, this);
++#endif
+ }
+ 
+ void DolphinMainWindow::openNewActivatedTab()
+@@ -502,7 +522,11 @@ void DolphinMainWindow::openNewTabAndActivate(const QUrl &url)
+ 
+ void DolphinMainWindow::openNewWindow(const QUrl &url)
+ {
++#ifdef Q_OS_MACOS
++    openWindowInThisProcess({url});
++#else
+     Dolphin::openNewWindow({url}, this);
++#endif
+ }
+ 
+ void DolphinMainWindow::slotSplitViewChanged()
+@@ -550,7 +574,11 @@ void DolphinMainWindow::openInNewWindow()
+     }
+ 
+     if (!newWindowUrl.isEmpty()) {
++#ifdef Q_OS_MACOS
++        openWindowInThisProcess({newWindowUrl});
++#else
+         Dolphin::openNewWindow({newWindowUrl}, this);
++#endif
+     }
+ }
+ 
+@@ -2350,7 +2378,7 @@ void DolphinMainWindow::setupDockWidgets()
      infoDock->setObjectName(QStringLiteral("infoDock"));
      infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
  
@@ -68,7 +122,7 @@ index c8e7e5f..4144de5 100644
      InformationPanel *infoPanel = new InformationPanel(infoDock);
      infoPanel->setCustomContextMenuActions({lockLayoutAction});
      connect(infoPanel, &InformationPanel::urlActivated, this, &DolphinMainWindow::handleUrl);
-@@ -2371,7 +2371,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2371,7 +2399,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "<para>To show or "
                                            "hide panels like this go to <interface>Menu|Panels</interface> "
                                            "or <interface>View|Panels</interface>.</para>");
@@ -77,7 +131,7 @@ index c8e7e5f..4144de5 100644
      actionCollection()
          ->action(QStringLiteral("show_information_panel"))
          ->setWhatsThis(xi18nc("@info:whatsthis",
-@@ -2574,7 +2574,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2574,7 +2602,7 @@ void DolphinMainWindow::setupDockWidgets()
      panelsMenu->setPopupMode(QToolButton::InstantPopup);
      const KActionCollection *ac = actionCollection();
      panelsMenu->addAction(ac->action(QStringLiteral("show_places_panel")));
@@ -120,19 +174,106 @@ index 6f86e1b..c906223 100644
  
      connect(m_model, &KFileItemModel::itemsInserted, this, &KFileItemModelRolesUpdater::slotItemsInserted);
      connect(m_model, &KFileItemModel::itemsRemoved, this, &KFileItemModelRolesUpdater::slotItemsRemoved);
+diff --git a/src/kitemviews/kitemlistcontainer.cpp b/src/kitemviews/kitemlistcontainer.cpp
+index b221ca5..bb67d09 100644
+--- a/src/kitemviews/kitemlistcontainer.cpp
++++ b/src/kitemviews/kitemlistcontainer.cpp
+@@ -20,6 +20,7 @@
+ #include <QGraphicsScene>
+ #include <QGraphicsView>
+ #include <QScrollBar>
++#include <QPointer>
+ #include <QScroller>
+ #include <QStyleOption>
+ 
+@@ -82,7 +83,10 @@ KItemListContainer::KItemListContainer(KItemListController *controller, QWidget
+     connect(controller, &KItemListController::viewChanged, this, &KItemListContainer::slotViewChanged);
+ 
+     m_scroller = QScroller::scroller(viewport());
++#ifndef Q_OS_MACOS
++    // dolphin-on-mac: no touch screens; trackpad scrolling arrives as wheel events.
+     m_scroller->grabGesture(viewport());
++#endif
+     connect(controller, &KItemListController::scrollerStop, this, &KItemListContainer::stopScroller);
+     connect(m_scroller, &QScroller::stateChanged, controller, &KItemListController::slotStateChanged);
+ }
+@@ -206,12 +210,23 @@ void KItemListContainer::focusInEvent(QFocusEvent *event)
+ 
+         // We need to set the focus to the view or accessibility software will only announce the container (which has no information available itself).
+         // For some reason actively setting the focus to the view needs to be delayed or the focus will immediately go back to this container.
+-        QTimer::singleShot(0, this, [this, view]() {
++        // dolphin-on-mac: guard the view and the accessible interface. Without the checks,
++        // Dolphin crashed here on macOS when the interface was not a KItemListViewAccessible
++        // or the view was gone by the time the timer fired.
++        QPointer<KItemListView> viewGuard = view;
++        QTimer::singleShot(0, this, [this, viewGuard]() {
++            if (!viewGuard) {
++                return;
++            }
+             if (!isAncestorOf(QApplication::focusWidget())) {
+-                view->setFocus();
++                viewGuard->setFocus();
+             }
+ #ifndef QT_NO_ACCESSIBILITY
+-            static_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(view))->setAccessibleFocusAndAnnounceAll();
++            if (QAccessible::isActive()) {
++                if (auto *accessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(viewGuard.data()))) {
++                    accessible->setAccessibleFocusAndAnnounceAll();
++                }
++            }
+ #endif
+         });
+     }
+diff --git a/src/kitemviews/kitemlistcontroller.cpp b/src/kitemviews/kitemlistcontroller.cpp
+index b1927fc..b6d6500 100644
+--- a/src/kitemviews/kitemlistcontroller.cpp
++++ b/src/kitemviews/kitemlistcontroller.cpp
+@@ -72,11 +72,16 @@ KItemListController::KItemListController(KItemModelBase *model, KItemListView *v
+ 
+     m_swipeGesture = QGestureRecognizer::registerRecognizer(new KTwoFingerSwipeRecognizer());
+     m_twoFingerTapGesture = QGestureRecognizer::registerRecognizer(new KTwoFingerTapRecognizer());
++#ifndef Q_OS_MACOS
++    // dolphin-on-mac: Macs have no touch screens. Qt can report trackpad contacts as touch
++    // events, which put the controller into its touch mode and can leave clicks and
++    // double-clicks unhandled until Dolphin restarts, so the touch gestures stay off here.
+     view->grabGesture(m_swipeGesture);
+     view->grabGesture(m_twoFingerTapGesture);
+     view->grabGesture(Qt::TapGesture);
+     view->grabGesture(Qt::TapAndHoldGesture);
+     view->grabGesture(Qt::PinchGesture);
++#endif
+ }
+ 
+ KItemListController::~KItemListController()
+@@ -1113,7 +1118,9 @@ bool KItemListController::touchBeginEvent(QTouchEvent *event, const QTransform &
+     Q_UNUSED(event)
+     Q_UNUSED(transform)
+ 
+-    m_isTouchEvent = true;
++#ifndef Q_OS_MACOS
++    m_isTouchEvent = true; // dolphin-on-mac: trackpad contacts are not touch input
++#endif
+     return false;
+ }
+ 
 diff --git a/src/main.cpp b/src/main.cpp
-index 3c89f98..f8eee65 100644
+index 3c89f98..89da605 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -31,6 +31,7 @@
+@@ -31,8 +31,12 @@
  #if HAVE_STYLE_MANAGER
  #include <KStyleManager>
  #endif
 +#include <KColorSchemeManager>
  
  #include <QApplication>
++#ifdef Q_OS_MACOS
++#include <QMenu>
++#endif
  #include <QCommandLineParser>
-@@ -90,6 +91,14 @@ int main(int argc, char **argv)
+ #include <QDBusConnection>
+ #include <QDBusConnectionInterface>
+@@ -90,6 +94,31 @@ int main(int argc, char **argv)
  #endif
  #endif
  
@@ -142,6 +283,23 @@ index 3c89f98..f8eee65 100644
 +     * (including the alternating rows of the details view) starts with the right palette.
 +     */
 +    KColorSchemeManager::instance();
++#endif
++
++#ifdef Q_OS_MACOS
++    /**
++     * dolphin-on-mac: offer "New Window" when right-clicking the Dock icon.
++     * The window opens in this process, so it shares the Dock icon.
++     */
++    auto *dockMenu = new QMenu();
++    QAction *dockNewWindow = dockMenu->addAction(i18nc("@action:inmenu Dock menu", "New Window"));
++    QObject::connect(dockNewWindow, &QAction::triggered, &app, []() {
++        auto *window = new DolphinMainWindow();
++        window->openDirectories({Dolphin::homeUrl()}, false);
++        window->show();
++        window->raise();
++        window->QWidget::activateWindow();
++    });
++    dockMenu->setAsDockMenu();
 +#endif
 +
      KLocalizedString::setApplicationDomain(dolphinTranslationDomain);
