@@ -38,7 +38,7 @@ index 319c551..24d8872 100644
          panels/information/informationpanel.cpp
          panels/information/informationpanelcontent.cpp
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
-index c8e7e5f..e071f33 100644
+index c8e7e5f..f69dde8 100644
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
 @@ -39,6 +39,12 @@
@@ -126,7 +126,7 @@ index c8e7e5f..e071f33 100644
      }
  }
  
-@@ -598,6 +632,37 @@ void DolphinMainWindow::showTarget()
+@@ -598,6 +632,43 @@ void DolphinMainWindow::showTarget()
      });
  }
  
@@ -144,7 +144,7 @@ index c8e7e5f..e071f33 100644
 +                          "KDE e.V. or by Apple Inc.</p>"
 +                          "<p>Where Dolphin depends on parts that only exist on Linux, this build replaces them "
 +                          "with macOS-specific extensions: thumbnails through Quick Look, an information panel "
-+                          "without Baloo, a search that falls back to Spotlight, and ⌘C and ⌘V in the terminal "
++                          "without Baloo, a search in file contents with ripgrep and Spotlight, and ⌘C and ⌘V in the terminal "
 +                          "panel. Claude, Anthropic's AI assistant, implemented these extensions.</p>"
 +                          "<p>Please report problems with this build on the project page rather than to KDE, "
 +                          "unless they also occur with Dolphin on Linux. The project page also describes what "
@@ -154,6 +154,12 @@ index c8e7e5f..e071f33 100644
 +                    DolphinMac::issuesUrl());
 +    data.setLicense(KAboutLicense::GPL_V3, KAboutLicense::OrLaterVersions);
 +    data.addAuthor(QStringLiteral("Sebastian Lapuschkin"), i18nc("@info:credit", "Maintainer"));
++    // Keep the version in sync with RG_VERSION in scripts/build.sh.
++    data.addComponent(QStringLiteral("ripgrep"),
++                      i18nc("@info:credit", "Search in file contents, bundled with this build"),
++                      QStringLiteral("16.0.0"),
++                      QStringLiteral("https://github.com/BurntSushi/ripgrep"),
++                      KAboutLicense::MIT);
 +
 +    auto *dialog = new KAboutApplicationDialog(data, KAboutApplicationDialog::HideTranslators, this);
 +    dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -164,7 +170,7 @@ index c8e7e5f..e071f33 100644
  bool DolphinMainWindow::event(QEvent *event)
  {
      if (event->type() == QEvent::ShortcutOverride) {
-@@ -1786,6 +1851,16 @@ void DolphinMainWindow::setupActions()
+@@ -1786,6 +1857,16 @@ void DolphinMainWindow::setupActions()
  {
      auto hamburgerMenuAction = KStandardAction::hamburgerMenu(nullptr, nullptr, actionCollection());
  
@@ -181,7 +187,7 @@ index c8e7e5f..e071f33 100644
      // setup 'File' menu
      m_newFileMenu = new DolphinNewFileMenu(nullptr, nullptr, this);
      actionCollection()->addAction(QStringLiteral("new_menu"), m_newFileMenu);
-@@ -1843,6 +1918,15 @@ void DolphinMainWindow::setupActions()
+@@ -1843,6 +1924,15 @@ void DolphinMainWindow::setupActions()
  
      // i18n: This will be the last paragraph for the whatsthis for all three:
      // Cut, Copy and Paste
@@ -197,7 +203,7 @@ index c8e7e5f..e071f33 100644
      const QString cutCopyPastePara = xi18nc("@info:whatsthis",
                                              "<para><emphasis>Cut, "
                                              "Copy</emphasis> and <emphasis>Paste</emphasis> work between many "
-@@ -1850,6 +1934,7 @@ void DolphinMainWindow::setupActions()
+@@ -1850,6 +1940,7 @@ void DolphinMainWindow::setupActions()
                                              "<emphasis>keyboard shortcuts</emphasis> are prominently placed right "
                                              "next to each other on the keyboard: <shortcut>Ctrl+X</shortcut>, "
                                              "<shortcut>Ctrl+C</shortcut> and <shortcut>Ctrl+V</shortcut>.</para>");
@@ -205,7 +211,7 @@ index c8e7e5f..e071f33 100644
      QAction *cutAction = KStandardAction::cut(this, &DolphinMainWindow::cut, actionCollection());
      m_actionTextHelper->registerTextWhenNothingIsSelected(cutAction, i18nc("@action", "Cut…"));
      cutAction->setWhatsThis(xi18nc("@info:whatsthis cut",
-@@ -2350,7 +2435,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2350,7 +2441,7 @@ void DolphinMainWindow::setupDockWidgets()
      infoDock->setObjectName(QStringLiteral("infoDock"));
      infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
  
@@ -214,7 +220,7 @@ index c8e7e5f..e071f33 100644
      InformationPanel *infoPanel = new InformationPanel(infoDock);
      infoPanel->setCustomContextMenuActions({lockLayoutAction});
      connect(infoPanel, &InformationPanel::urlActivated, this, &DolphinMainWindow::handleUrl);
-@@ -2371,7 +2456,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2371,7 +2462,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "<para>To show or "
                                            "hide panels like this go to <interface>Menu|Panels</interface> "
                                            "or <interface>View|Panels</interface>.</para>");
@@ -223,7 +229,7 @@ index c8e7e5f..e071f33 100644
      actionCollection()
          ->action(QStringLiteral("show_information_panel"))
          ->setWhatsThis(xi18nc("@info:whatsthis",
-@@ -2452,6 +2537,18 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2452,6 +2543,18 @@ void DolphinMainWindow::setupDockWidgets()
  
          actionCollection()
              ->action(QStringLiteral("show_terminal_panel"))
@@ -242,7 +248,7 @@ index c8e7e5f..e071f33 100644
              ->setWhatsThis(xi18nc("@info:whatsthis",
                                    "<para>This toggles the "
                                    "<emphasis>terminal</emphasis> panel at the bottom of the window."
-@@ -2460,6 +2557,19 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2460,6 +2563,19 @@ void DolphinMainWindow::setupDockWidgets()
                                    "panel is not needed for basic computer usage but can be useful "
                                    "for advanced tasks. To learn more about terminals use the help features "
                                    "in a standalone terminal application like Konsole.</para>"));
@@ -262,7 +268,7 @@ index c8e7e5f..e071f33 100644
          terminalDock->setWhatsThis(xi18nc("@info:whatsthis",
                                            "<para>This is "
                                            "the <emphasis>terminal</emphasis> panel. It behaves like a "
-@@ -2469,6 +2579,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2469,6 +2585,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "advanced tasks. To learn more about terminals use the help features in a "
                                            "standalone terminal application like Konsole.</para>")
                                     + panelWhatsThis);
@@ -270,7 +276,7 @@ index c8e7e5f..e071f33 100644
  
          QAction *focusTerminalPanel = actionCollection()->addAction(QStringLiteral("focus_terminal_panel"));
          focusTerminalPanel->setText(i18nc("@action:inmenu Tools", "Focus Terminal Panel"));
-@@ -2539,6 +2650,15 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2539,6 +2656,15 @@ void DolphinMainWindow::setupDockWidgets()
  
      actionCollection()
          ->action(QStringLiteral("show_places_panel"))
@@ -286,7 +292,7 @@ index c8e7e5f..e071f33 100644
          ->setWhatsThis(xi18nc("@info:whatsthis",
                                "<para>This toggles the "
                                "<emphasis>places</emphasis> panel at the left side of the window."
-@@ -2546,12 +2666,18 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2546,12 +2672,18 @@ void DolphinMainWindow::setupDockWidgets()
                                "bookmarked and to access disk or media attached to the computer "
                                "or to the network. It also contains sections to find recently "
                                "saved files or files of a certain type.</para>"));
@@ -305,7 +311,7 @@ index c8e7e5f..e071f33 100644
                                      "Click on an entry to go there. Click with the right mouse button "
                                      "instead to open any entry in a new tab or new window.</para>"
                                      "<para>New entries can be added by dragging folders onto this panel. "
-@@ -2574,7 +2700,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2574,7 +2706,7 @@ void DolphinMainWindow::setupDockWidgets()
      panelsMenu->setPopupMode(QToolButton::InstantPopup);
      const KActionCollection *ac = actionCollection();
      panelsMenu->addAction(ac->action(QStringLiteral("show_places_panel")));
@@ -959,21 +965,22 @@ index 0000000..516775a
 +
 +#endif
 diff --git a/src/search/bar.cpp b/src/search/bar.cpp
-index 7e31cb0..a35203a 100644
+index 7e31cb0..4aef3c4 100644
 --- a/src/search/bar.cpp
 +++ b/src/search/bar.cpp
-@@ -153,7 +153,15 @@ Bar::Bar(const std::shared_ptr<const DolphinQuery> &dolphinQuery, QWidget *paren
+@@ -153,7 +153,16 @@ Bar::Bar(const std::shared_ptr<const DolphinQuery> &dolphinQuery, QWidget *paren
          "search by pressing the location buttons below the search field. “Here” refers to the location that was open prior to starting a search, so navigating "
          "to a different location first can narrow down the search.</item><item>Press the “%1” button to further refine the manner of searching or the "
          "results.</item><item>Press the “Save” icon to add the current search configuration to the <emphasis>Places panel</emphasis>.</item></list></para>",
 -        filterButton->text()));
 +        filterButton->text())
 +#ifdef Q_OS_MACOS
-+        // dolphin-on-mac: the content search falls back to Spotlight.
++        // dolphin-on-mac: the content search uses the bundled ripgrep plus Spotlight.
 +        + xi18nc("@info:whatsthis search bar",
-+                 "<para>A search for file contents uses ripgrep-all (rga) or ripgrep (rg) if one of "
-+                 "them is installed, and Spotlight otherwise. Spotlight only finds files in locations "
-+                 "that it has indexed.</para>")
++                 "<para>A search for file contents reads all text files with the copy of ripgrep that "
++                 "comes with this app, also in folders that Spotlight has not indexed, and adds the PDF, "
++                 "Office and iWork documents that Spotlight finds. If ripgrep-all (rga) is installed, "
++                 "it is used instead.</para>")
 +#endif
 +    );
  

@@ -49,7 +49,7 @@ Finder still has the edge with Quick Look on the space bar and with tags; see [W
 **[Download Dolphin for macOS (Apple Silicon)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest/download/Dolphin-macOS-arm64.dmg)**. The SHA-256 checksum is attached to the [release](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest).
 
 - **Requirements:** a Mac with Apple Silicon (M1 or later) and macOS 14.4 or later. Intel Macs are not supported.
-- **Dependencies:** none. Everything Dolphin needs is inside the app or part of macOS, such as Quick Look, Spotlight and the shell. [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and makes the search for file contents independent of the Spotlight index.
+- **Dependencies:** none. Everything Dolphin needs is inside the app or part of macOS, such as Quick Look, Spotlight and the shell.
 - **Installation:** open the DMG and drag `Dolphin.app` onto `Applications`.
 - **First launch:** the app is signed ad hoc, but it is neither signed with a Developer ID nor notarized, so macOS blocks it after a download. Allow it once in *System Settings › Privacy & Security › Open Anyway*, or remove the quarantine flag:
   ```bash
@@ -74,7 +74,7 @@ F4 opens a terminal below the folder view. It starts in the folder you are looki
 
 ### Search
 
-The search bar (Cmd+F) finds files and folders by name, as on Linux. A search for file contents uses ripgrep-all (`rga`) or ripgrep (`rg`) if one of them is installed, for example with `brew install ripgrep`, and Spotlight otherwise. Spotlight only finds files in locations that it has indexed. On Linux, Dolphin can also search with Baloo, KDE's file indexer, which is not available here.
+The search bar (Cmd+F) finds files and folders by name by going through the folders one by one, like `find` in the terminal, so it does not depend on the Spotlight index. A search for file contents reads every text file with [ripgrep](https://github.com/BurntSushi/ripgrep), which comes with the app, and adds the PDF, Office and iWork documents that Spotlight finds in its index. If ripgrep-all (`rga`) is installed, it is used instead. On Linux, Dolphin can also search with Baloo, KDE's file indexer, which is not available here.
 
 ### Color schemes
 
@@ -144,7 +144,7 @@ These may come later. None of them is promised, and the order follows the feedba
    curl -L https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py -o CraftBootstrap.py
    /opt/homebrew/bin/python3 CraftBootstrap.py --prefix ~/CraftRoot --use-defaults
    ```
-3. **Build, package and post-process.** The script runs in bash, because `craftenv.sh` fails when sourced from zsh. It applies both patches, runs `craft konsole`, `craft -i dolphin` and `craft --package dolphin`, builds the Quick Look plugin and the search worker, and calls `scripts/postprocess.sh`:
+3. **Build, package and post-process.** The script runs in bash, because `craftenv.sh` fails when sourced from zsh. It applies both patches, runs `craft konsole`, `craft -i dolphin` and `craft --package dolphin`, builds the Quick Look plugin and the search worker, downloads ripgrep, and calls `scripts/postprocess.sh`:
    ```bash
    scripts/build.sh
    ```
@@ -166,7 +166,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
 - **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.
-- **Search worker** (`filenamesearch-worker/`): KDE's `filenamesearch` worker from kio-extras, built for macOS, with a Spotlight fallback for the search in file contents.
+- **Search worker** (`filenamesearch-worker/`): KDE's `filenamesearch` worker from kio-extras, built for macOS. Its helper script searches file contents with the bundled ripgrep and merges the results with Spotlight's.
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
 - **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
 
@@ -182,7 +182,8 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Touch gestures off on the Mac.** Dolphin's file view has gestures for touch screens; a two-finger tap, for example, toggles the selection like Ctrl+click. Qt can report trackpad contacts as touch input, so on a Mac the two-finger click for the context menu could also trigger that gesture, and the view sometimes stopped reacting to double-clicks or right-clicks until a restart. Macs have no touch screens, so the patch disables these gestures on macOS. This is the most likely cause of those reports, but it is not proven yet.
 - **Crash guard for accessibility.** When the file view gets the focus, Dolphin asks for the view's accessibility object and used it without checks; on macOS this crashed twice in testing. The patch checks that the view still exists and that the object has the expected type.
 - **Cmd+C and Cmd+V in the terminal.** On macOS, Qt maps the Command key to Ctrl, so Konsole's copy and paste shortcuts become Cmd+C and Cmd+V, the same keys as Dolphin's copy and paste for files. On top of that, the embedded Konsole part claims every key with a single modifier for the shell. The patch catches both keys while the terminal has the focus and runs Konsole's own copy or paste action, so neither the shell nor Dolphin's file actions receive them.
-- **Search worker built separately.** kio-extras does not build `filenamesearch` on Apple platforms. On macOS the worker uses D-Bus only to load an optional KDE service, and that call fails quietly, so the unchanged worker builds as a standalone plugin. Its helper script searches file contents with `rga` or `rg`; since these are rarely installed on a Mac, the macOS version falls back to Spotlight (`mdfind -onlyin`).
+- **Search worker built separately.** kio-extras does not build `filenamesearch` on Apple platforms. On macOS the worker uses D-Bus only to load an optional KDE service, and that call fails quietly, so the unchanged worker builds as a standalone plugin. Its helper script searches file contents with `rga` or `rg`, which are rarely installed on a Mac, so this build brings its own ripgrep (see below).
+- **ripgrep bundled, merged with Spotlight.** The search by name never needed an index, but the search in file contents did: without ripgrep, it could only fall back to Spotlight, which misses folders it has not indexed. The build therefore downloads the official arm64 release of ripgrep (pinned by version and SHA-256 in `scripts/build.sh`, about 4 MB, only system libraries) and places it in `Contents/MacOS`. ripgrep reads plain text only, so the helper script adds the PDF, Office and iWork documents that Spotlight finds (`mdfind -onlyin`) and removes duplicates while passing each result on at once.
 - **Bug reports to this project, About KDE unchanged.** Problems in this build may come from the macOS patches, which KDE does not maintain, so *Report Bug* points to this repository, and a separate *About Dolphin for macOS* entry describes the build. *About KDE* describes the KDE community and stays as it is, and *About Dolphin* keeps its authors and only gains the release version and a pointer to the new entry.
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
 - **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version, and the texts for the macOS privacy prompts are added.
@@ -196,15 +197,15 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 
 - `MAC_REVISION`: the revision of this build on top of the Dolphin version.
 - `scripts/build.sh`: the end-to-end build after the Craft bootstrap.
-- `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, signing, ULMO).
+- `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, ripgrep, signing, ULMO).
 - `patches/craft-blueprint-dolphin.patch`: adds Konsole as a runtime dependency to Craft's Dolphin blueprint and registers the source patch.
 - `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename, new windows and the Dock menu, touch gestures, accessibility checks, copy and paste in the terminal, help texts, the About dialog for this build).
 - `quicklook-thumbnailer/`: the KIO thumbnail plugin (C++ and Objective-C++, KF6).
-- `filenamesearch-worker/`: KDE's search worker from kio-extras 26.08.3 with a standalone CMake file, and its helper script with the Spotlight fallback.
+- `filenamesearch-worker/`: KDE's search worker from kio-extras 26.08.3 with a standalone CMake file, and its helper script (bundled ripgrep plus Spotlight).
 
 ## Licence
 
 - Dolphin for macOS is free software under the [GNU General Public License](LICENSE), version 3 or later, except for the download button.
 - The download button `assets/download-dolphin.png` is derived from Dolphin's app icon (© 2016 Alessandro Longo, 2025 Darshan Phaldesai) and keeps its license, LGPL-3.0-only or a later LGPL version accepted by KDE e.V.
-- The app you download carries Dolphin, Konsole, the KDE Frameworks, Qt, FFmpeg and other libraries under their own licences (mostly GPL and LGPL). Their source code is available from [invent.kde.org](https://invent.kde.org), [download.kde.org](https://download.kde.org) and the respective upstream projects. Craft keeps the exact source archives it used in `~/CraftRoot/download/archives`.
+- The app you download carries Dolphin, Konsole, the KDE Frameworks, Qt, FFmpeg, ripgrep and other software under their own licences (mostly GPL and LGPL; ripgrep is under the MIT licence or the Unlicense, with its licence files in `Contents/Resources/ripgrep`). Their source code is available from [invent.kde.org](https://invent.kde.org), [download.kde.org](https://download.kde.org) and the respective upstream projects. Craft keeps the exact source archives it used in `~/CraftRoot/download/archives`.
 - KDE, Plasma and Dolphin are trademarks of KDE e.V. Mac, macOS, Finder and Quick Look are trademarks of Apple Inc.
