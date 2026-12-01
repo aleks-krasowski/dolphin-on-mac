@@ -3,11 +3,12 @@
 #   1. copies kioworker to where KIO looks for it (Contents/MacOS),
 #   2. fills in the empty bundle metadata in Info.plist,
 #   3. adds the Quick Look thumbnailer and the filenamesearch KIO worker (with its helper
-#      script) and rewrites their library paths,
+#      script and ripgrep) and rewrites their library paths,
 #   4. re-signs the bundle ad hoc and builds a compressed (ULMO) DMG.
 #
 # Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <kio_filenamesearch.so> \
-#                       <kio-filenamesearch-grep> <output.dmg> <dolphin-version> <mac-revision>
+#                       <kio-filenamesearch-grep> <ripgrep-release-dir> <output.dmg> \
+#                       <dolphin-version> <mac-revision>
 #        e.g. ... 26.08.3 1   ->  release version 26.08.3-mac.1, bundle version 26.08.3.1
 set -euo pipefail
 
@@ -15,9 +16,10 @@ CRAFT_DMG="$1"
 PLUGIN_SO="$2"
 SEARCH_SO="$3"
 SEARCH_GREP="$4"
-OUT_DMG="$5"
-VERSION="$6"
-REVISION="$7"
+RG_RELEASE="$5"
+OUT_DMG="$6"
+VERSION="$7"
+REVISION="$8"
 RELEASE="$VERSION-mac.$REVISION"
 
 [ -e "$OUT_DMG" ] && { echo "Refusing to overwrite existing $OUT_DMG" >&2; exit 1; }
@@ -92,6 +94,16 @@ add_plugin "$SEARCH_SO" "$APP/Contents/PlugIns/kf6/kio/kio_filenamesearch.so"
 mkdir -p "$APP/Contents/Resources/kio_filenamesearch"
 cp "$SEARCH_GREP" "$APP/Contents/Resources/kio_filenamesearch/kio-filenamesearch-grep"
 chmod 755 "$APP/Contents/Resources/kio_filenamesearch/kio-filenamesearch-grep"
+
+# 3c. ripgrep, which the helper script looks for in Contents/MacOS. The official build only
+#     links system libraries; its licence files go to Contents/Resources/ripgrep.
+cp "$RG_RELEASE/rg" "$APP/Contents/MacOS/rg"
+chmod 755 "$APP/Contents/MacOS/rg"
+if otool -L "$APP/Contents/MacOS/rg" | tail -n +2 | grep -vE '^\s*(/System/|/usr/lib/)'; then
+    echo "ripgrep links non-system libraries" >&2; exit 1
+fi
+mkdir -p "$APP/Contents/Resources/ripgrep"
+cp "$RG_RELEASE/COPYING" "$RG_RELEASE/LICENSE-MIT" "$RG_RELEASE/UNLICENSE" "$APP/Contents/Resources/ripgrep/"
 
 # 4. Ad-hoc signature and compressed DMG with an Applications link.
 codesign --force --deep --sign - "$APP"

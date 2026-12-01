@@ -38,7 +38,7 @@ index 319c551..24d8872 100644
          panels/information/informationpanel.cpp
          panels/information/informationpanelcontent.cpp
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
-index c8e7e5f..e071f33 100644
+index c8e7e5f..87c58e1 100644
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
 @@ -39,6 +39,12 @@
@@ -54,7 +54,15 @@ index c8e7e5f..e071f33 100644
  #include <KActionCollection>
  #include <KActionMenu>
  #include <KAuthorized>
-@@ -149,7 +155,7 @@ DolphinMainWindow::DolphinMainWindow()
+@@ -85,6 +91,7 @@
+ #include <QFileInfo>
+ #include <QLineEdit>
+ #include <QMenuBar>
++#include <QProcess>
+ #include <QPushButton>
+ #include <QSharedPointer>
+ #include <QShowEvent>
+@@ -149,7 +156,7 @@ DolphinMainWindow::DolphinMainWindow()
      setStateConfigGroup("State");
  
  #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
@@ -63,7 +71,7 @@ index c8e7e5f..e071f33 100644
  #endif
  
      connect(&DolphinNewFileMenuObserver::instance(), &DolphinNewFileMenuObserver::errorMessage, this, &DolphinMainWindow::showErrorMessage);
-@@ -319,7 +325,7 @@ bool DolphinMainWindow::isFoldersPanelEnabled() const
+@@ -319,7 +326,7 @@ bool DolphinMainWindow::isFoldersPanelEnabled() const
  
  bool DolphinMainWindow::isInformationPanelEnabled() const
  {
@@ -72,7 +80,7 @@ index c8e7e5f..e071f33 100644
      return actionCollection()->action(QStringLiteral("show_information_panel"))->isChecked();
  #else
      return false;
-@@ -451,9 +457,29 @@ void DolphinMainWindow::updateFilterBarAction(bool show)
+@@ -451,9 +458,29 @@ void DolphinMainWindow::updateFilterBarAction(bool show)
      toggleFilterBarAction->setChecked(show);
  }
  
@@ -102,7 +110,7 @@ index c8e7e5f..e071f33 100644
  }
  
  void DolphinMainWindow::openNewActivatedTab()
-@@ -502,7 +528,11 @@ void DolphinMainWindow::openNewTabAndActivate(const QUrl &url)
+@@ -502,7 +529,11 @@ void DolphinMainWindow::openNewTabAndActivate(const QUrl &url)
  
  void DolphinMainWindow::openNewWindow(const QUrl &url)
  {
@@ -114,7 +122,7 @@ index c8e7e5f..e071f33 100644
  }
  
  void DolphinMainWindow::slotSplitViewChanged()
-@@ -550,7 +580,11 @@ void DolphinMainWindow::openInNewWindow()
+@@ -550,7 +581,11 @@ void DolphinMainWindow::openInNewWindow()
      }
  
      if (!newWindowUrl.isEmpty()) {
@@ -126,7 +134,7 @@ index c8e7e5f..e071f33 100644
      }
  }
  
-@@ -598,6 +632,37 @@ void DolphinMainWindow::showTarget()
+@@ -598,6 +633,43 @@ void DolphinMainWindow::showTarget()
      });
  }
  
@@ -144,7 +152,7 @@ index c8e7e5f..e071f33 100644
 +                          "KDE e.V. or by Apple Inc.</p>"
 +                          "<p>Where Dolphin depends on parts that only exist on Linux, this build replaces them "
 +                          "with macOS-specific extensions: thumbnails through Quick Look, an information panel "
-+                          "without Baloo, a search that falls back to Spotlight, and ⌘C and ⌘V in the terminal "
++                          "without Baloo, a search in file contents with ripgrep and Spotlight, and ⌘C and ⌘V in the terminal "
 +                          "panel. Claude, Anthropic's AI assistant, implemented these extensions.</p>"
 +                          "<p>Please report problems with this build on the project page rather than to KDE, "
 +                          "unless they also occur with Dolphin on Linux. The project page also describes what "
@@ -154,6 +162,12 @@ index c8e7e5f..e071f33 100644
 +                    DolphinMac::issuesUrl());
 +    data.setLicense(KAboutLicense::GPL_V3, KAboutLicense::OrLaterVersions);
 +    data.addAuthor(QStringLiteral("Sebastian Lapuschkin"), i18nc("@info:credit", "Maintainer"));
++    // Keep the version in sync with RG_VERSION in scripts/build.sh.
++    data.addComponent(QStringLiteral("ripgrep"),
++                      i18nc("@info:credit", "Search in file contents, bundled with this build"),
++                      QStringLiteral("16.0.0"),
++                      QStringLiteral("https://github.com/BurntSushi/ripgrep"),
++                      KAboutLicense::MIT);
 +
 +    auto *dialog = new KAboutApplicationDialog(data, KAboutApplicationDialog::HideTranslators, this);
 +    dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -164,7 +178,55 @@ index c8e7e5f..e071f33 100644
  bool DolphinMainWindow::event(QEvent *event)
  {
      if (event->type() == QEvent::ShortcutOverride) {
-@@ -1786,6 +1851,16 @@ void DolphinMainWindow::setupActions()
+@@ -1424,12 +1496,23 @@ void DolphinMainWindow::openTerminalHere()
+     }
+ }
+ 
++static void launchTerminalIn(const QString &workingDirectory)
++{
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: Konsole is only bundled as the F4 panel, not as an app. Open a new window of
++    // the Terminal app that comes with macOS in the folder instead.
++    QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-a"), QStringLiteral("Terminal"), workingDirectory});
++#else
++    auto job = new KTerminalLauncherJob(QString());
++    job->setWorkingDirectory(workingDirectory);
++    job->start();
++#endif
++}
++
+ void DolphinMainWindow::openTerminalJob(const QUrl &url)
+ {
+     if (url.isLocalFile()) {
+-        auto job = new KTerminalLauncherJob(QString());
+-        job->setWorkingDirectory(url.toLocalFile());
+-        job->start();
++        launchTerminalIn(url.toLocalFile());
+         return;
+     }
+ 
+@@ -1443,18 +1526,14 @@ void DolphinMainWindow::openTerminalJob(const QUrl &url)
+                 statUrl = job->mostLocalUrl();
+             }
+ 
+-            auto job = new KTerminalLauncherJob(QString());
+-            job->setWorkingDirectory(statUrl.isLocalFile() ? statUrl.toLocalFile() : QDir::homePath());
+-            job->start();
++            launchTerminalIn(statUrl.isLocalFile() ? statUrl.toLocalFile() : QDir::homePath());
+         });
+ 
+         return;
+     }
+ 
+     // Nothing worked, just use $HOME
+-    auto job = new KTerminalLauncherJob(QString());
+-    job->setWorkingDirectory(QDir::homePath());
+-    job->start();
++    launchTerminalIn(QDir::homePath());
+ }
+ 
+ void DolphinMainWindow::editSettings()
+@@ -1786,6 +1865,16 @@ void DolphinMainWindow::setupActions()
  {
      auto hamburgerMenuAction = KStandardAction::hamburgerMenu(nullptr, nullptr, actionCollection());
  
@@ -181,7 +243,7 @@ index c8e7e5f..e071f33 100644
      // setup 'File' menu
      m_newFileMenu = new DolphinNewFileMenu(nullptr, nullptr, this);
      actionCollection()->addAction(QStringLiteral("new_menu"), m_newFileMenu);
-@@ -1843,6 +1918,15 @@ void DolphinMainWindow::setupActions()
+@@ -1843,6 +1932,15 @@ void DolphinMainWindow::setupActions()
  
      // i18n: This will be the last paragraph for the whatsthis for all three:
      // Cut, Copy and Paste
@@ -197,7 +259,7 @@ index c8e7e5f..e071f33 100644
      const QString cutCopyPastePara = xi18nc("@info:whatsthis",
                                              "<para><emphasis>Cut, "
                                              "Copy</emphasis> and <emphasis>Paste</emphasis> work between many "
-@@ -1850,6 +1934,7 @@ void DolphinMainWindow::setupActions()
+@@ -1850,6 +1948,7 @@ void DolphinMainWindow::setupActions()
                                              "<emphasis>keyboard shortcuts</emphasis> are prominently placed right "
                                              "next to each other on the keyboard: <shortcut>Ctrl+X</shortcut>, "
                                              "<shortcut>Ctrl+C</shortcut> and <shortcut>Ctrl+V</shortcut>.</para>");
@@ -205,7 +267,7 @@ index c8e7e5f..e071f33 100644
      QAction *cutAction = KStandardAction::cut(this, &DolphinMainWindow::cut, actionCollection());
      m_actionTextHelper->registerTextWhenNothingIsSelected(cutAction, i18nc("@action", "Cut…"));
      cutAction->setWhatsThis(xi18nc("@info:whatsthis cut",
-@@ -2350,7 +2435,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2350,7 +2449,7 @@ void DolphinMainWindow::setupDockWidgets()
      infoDock->setObjectName(QStringLiteral("infoDock"));
      infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
  
@@ -214,7 +276,7 @@ index c8e7e5f..e071f33 100644
      InformationPanel *infoPanel = new InformationPanel(infoDock);
      infoPanel->setCustomContextMenuActions({lockLayoutAction});
      connect(infoPanel, &InformationPanel::urlActivated, this, &DolphinMainWindow::handleUrl);
-@@ -2371,7 +2456,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2371,7 +2470,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "<para>To show or "
                                            "hide panels like this go to <interface>Menu|Panels</interface> "
                                            "or <interface>View|Panels</interface>.</para>");
@@ -223,7 +285,7 @@ index c8e7e5f..e071f33 100644
      actionCollection()
          ->action(QStringLiteral("show_information_panel"))
          ->setWhatsThis(xi18nc("@info:whatsthis",
-@@ -2452,6 +2537,18 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2452,6 +2551,18 @@ void DolphinMainWindow::setupDockWidgets()
  
          actionCollection()
              ->action(QStringLiteral("show_terminal_panel"))
@@ -242,7 +304,7 @@ index c8e7e5f..e071f33 100644
              ->setWhatsThis(xi18nc("@info:whatsthis",
                                    "<para>This toggles the "
                                    "<emphasis>terminal</emphasis> panel at the bottom of the window."
-@@ -2460,6 +2557,19 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2460,6 +2571,19 @@ void DolphinMainWindow::setupDockWidgets()
                                    "panel is not needed for basic computer usage but can be useful "
                                    "for advanced tasks. To learn more about terminals use the help features "
                                    "in a standalone terminal application like Konsole.</para>"));
@@ -262,7 +324,7 @@ index c8e7e5f..e071f33 100644
          terminalDock->setWhatsThis(xi18nc("@info:whatsthis",
                                            "<para>This is "
                                            "the <emphasis>terminal</emphasis> panel. It behaves like a "
-@@ -2469,6 +2579,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2469,6 +2593,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "advanced tasks. To learn more about terminals use the help features in a "
                                            "standalone terminal application like Konsole.</para>")
                                     + panelWhatsThis);
@@ -270,7 +332,7 @@ index c8e7e5f..e071f33 100644
  
          QAction *focusTerminalPanel = actionCollection()->addAction(QStringLiteral("focus_terminal_panel"));
          focusTerminalPanel->setText(i18nc("@action:inmenu Tools", "Focus Terminal Panel"));
-@@ -2539,6 +2650,15 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2539,6 +2664,15 @@ void DolphinMainWindow::setupDockWidgets()
  
      actionCollection()
          ->action(QStringLiteral("show_places_panel"))
@@ -286,7 +348,7 @@ index c8e7e5f..e071f33 100644
          ->setWhatsThis(xi18nc("@info:whatsthis",
                                "<para>This toggles the "
                                "<emphasis>places</emphasis> panel at the left side of the window."
-@@ -2546,12 +2666,18 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2546,12 +2680,18 @@ void DolphinMainWindow::setupDockWidgets()
                                "bookmarked and to access disk or media attached to the computer "
                                "or to the network. It also contains sections to find recently "
                                "saved files or files of a certain type.</para>"));
@@ -305,7 +367,7 @@ index c8e7e5f..e071f33 100644
                                      "Click on an entry to go there. Click with the right mouse button "
                                      "instead to open any entry in a new tab or new window.</para>"
                                      "<para>New entries can be added by dragging folders onto this panel. "
-@@ -2574,7 +2700,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2574,7 +2714,7 @@ void DolphinMainWindow::setupDockWidgets()
      panelsMenu->setPopupMode(QToolButton::InstantPopup);
      const KActionCollection *ac = actionCollection();
      panelsMenu->addAction(ac->action(QStringLiteral("show_places_panel")));
@@ -375,6 +437,135 @@ index fa05f46..1a58592 100644
      if (actionName == setFocusAction() && view) {
          view->doAction(actionName);
          return;
+diff --git a/src/kitemviews/accessibility/kitemlistviewaccessible.cpp b/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
+index 0107f3b..8138ca6 100644
+--- a/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
++++ b/src/kitemviews/accessibility/kitemlistviewaccessible.cpp
+@@ -17,6 +17,8 @@
+ #include "kitemviews/kstandarditemlistview.h"
+ #include "kitemviews/private/kitemlistviewlayouter.h"
+ 
++#include <algorithm>
++
+ #include <KLocalizedString>
+ 
+ #include <QApplication> // for figuring out if we should move focus to this view.
+@@ -109,21 +111,27 @@ int KItemListViewAccessible::columnCount() const
+ 
+ int KItemListViewAccessible::rowCount() const
+ {
+-    if (columnCount() <= 0) {
+-        return 0;
+-    }
+-
+-    int itemCount = view()->model()->count();
+-    int rowCount = itemCount / columnCount();
+-
+-    if (rowCount <= 0) {
++    // dolphin-on-mac: the division used to round down and returned 0 rows for a view with fewer
++    // items than columns, and it ignored the extra rows that group headers start. A cell in a row
++    // beyond rowCount() makes Qt's macOS accessibility bridge raise an Objective-C exception,
++    // which ends the app. Round up, and never report fewer rows than the last item's row needs.
++    const int columns = columnCount();
++    const int itemCount = view()->model()->count();
++    if (columns <= 0 || itemCount <= 0) {
+         return 0;
+     }
++    const int lastItemRow = view()->m_layouter->itemRow(itemCount - 1);
++    return std::max((itemCount + columns - 1) / columns, lastItemRow + 1);
++}
+ 
+-    if (itemCount % columnCount()) {
+-        ++rowCount;
++bool KItemListViewAccessible::isCellInTable(int index) const
++{
++    if (index < 0 || index >= childCount()) {
++        return false;
+     }
+-    return rowCount;
++    const int row = view()->m_layouter->itemRow(index);
++    const int column = view()->m_layouter->itemColumn(index);
++    return row >= 0 && row < rowCount() && column >= 0 && column < columnCount();
+ }
+ 
+ int KItemListViewAccessible::selectedCellCount() const
+@@ -450,7 +458,14 @@ void KItemListViewAccessible::setAccessibleFocusAndAnnounceAll()
+     }
+ 
+     QAccessibleEvent accessibleFocusInEvent(this, QAccessible::Focus);
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: see rowCount(); without a resolvable cell, focus the view itself.
++    if (isCellInTable(currentItemIndex)) {
++        accessibleFocusInEvent.setChild(currentItemIndex);
++    }
++#else
+     accessibleFocusInEvent.setChild(currentItemIndex);
++#endif
+     QAccessible::updateAccessibility(&accessibleFocusInEvent);
+     m_shouldAnnounceLocation = true;
+     announceCurrentItem();
+@@ -462,12 +477,17 @@ void KItemListViewAccessible::announceNewlyLoadedLocation(const QString &placeho
+     m_shouldAnnounceLocation = true;
+ 
+     // Changes might still be happening in the view. We (re)start the timer to make it less likely that it announces a state that is still in flux.
+-    m_announceCurrentItemTimer->start();
++    announceCurrentItem();
+ }
+ 
+ void KItemListViewAccessible::announceCurrentItem()
+ {
+-    m_announceCurrentItemTimer->start();
++    // dolphin-on-mac: on macOS the timer was found to be null here when an accessibility client
++    // (e.g. AppleScript via System Events) queried Dolphin, and starting it crashed the app.
++    // Without the timer, the announcement is skipped instead.
++    if (m_announceCurrentItemTimer) {
++        m_announceCurrentItemTimer->start();
++    }
+ }
+ 
+ void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
+@@ -481,6 +501,14 @@ void KItemListViewAccessible::slotAnnounceCurrentItemTimerTimeout()
+ 
+     /// Announce the current item (or the view if there is no current item).
+     const int currentIndex = view()->m_controller->selectionManager()->currentItem();
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: see rowCount(); treat an item the table cannot resolve like no item.
++    if (currentIndex >= 0 && !isCellInTable(currentIndex)) {
++        QAccessibleEvent announceViewEvent(this, QAccessible::Focus);
++        QAccessible::updateAccessibility(&announceViewEvent);
++        return;
++    }
++#endif
+     if (currentIndex < 0) {
+         // The current index is invalid! There might be no items in the list. Instead the list itself is announced.
+         m_shouldAnnounceLocation = true;
+diff --git a/src/kitemviews/accessibility/kitemlistviewaccessible.h b/src/kitemviews/accessibility/kitemlistviewaccessible.h
+index 5ab1ee5..f989a05 100644
+--- a/src/kitemviews/accessibility/kitemlistviewaccessible.h
++++ b/src/kitemviews/accessibility/kitemlistviewaccessible.h
+@@ -61,6 +61,12 @@ public:
+     int columnCount() const override;
+     int rowCount() const override;
+ 
++    /**
++     * dolphin-on-mac: whether the item at @p index lies within rowCount() and columnCount(), so
++     * that an accessibility event naming it can be resolved to a table cell.
++     */
++    bool isCellInTable(int index) const;
++
+     // Selection
+     int selectedCellCount() const override;
+     int selectedColumnCount() const override;
+@@ -157,7 +163,8 @@ private:
+      * If we announce the current item as soon as it changes, we would announce multiple items while loading a folder.
+      * This timer makes sure we only announce the singular currently focused item when things have settled down.
+      */
+-    QTimer *m_announceCurrentItemTimer;
++    // dolphin-on-mac: a guarded pointer, see announceCurrentItem().
++    QPointer<QTimer> m_announceCurrentItemTimer;
+ 
+     /**
+      * If we want announceCurrentItem() to always announce the current item, we must be aware if this is equal to the previous current item, because
 diff --git a/src/kitemviews/kfileitemmodelrolesupdater.cpp b/src/kitemviews/kfileitemmodelrolesupdater.cpp
 index 6f86e1b..c906223 100644
 --- a/src/kitemviews/kfileitemmodelrolesupdater.cpp
@@ -479,7 +670,7 @@ index b1927fc..b6d6500 100644
  }
  
 diff --git a/src/kitemviews/kitemlistview.cpp b/src/kitemviews/kitemlistview.cpp
-index 5ff1be1..b414613 100644
+index 5ff1be1..d1dab7b 100644
 --- a/src/kitemviews/kitemlistview.cpp
 +++ b/src/kitemviews/kitemlistview.cpp
 @@ -1570,7 +1570,10 @@ void KItemListView::slotCurrentChanged(int current, int previous)
@@ -494,6 +685,20 @@ index 5ff1be1..b414613 100644
      }
  #endif
  }
+@@ -1591,6 +1594,13 @@ void KItemListView::slotSelectionChanged(const KItemSet &current, const KItemSet
+         }
+         // Let the screen reader announce "selected" or "not selected" for the active item.
+         const bool wasSelected(previous.contains(index));
++#ifdef Q_OS_MACOS
++        // dolphin-on-mac: only name items that Qt's macOS accessibility bridge can resolve.
++        auto *viewAccessible = dynamic_cast<KItemListViewAccessible *>(QAccessible::queryAccessibleInterface(this));
++        if (!viewAccessible || !viewAccessible->isCellInTable(index)) {
++            continue;
++        }
++#endif
+         if (isSelected != wasSelected) {
+             QAccessibleEvent accessibleSelectionChangedEvent(this, QAccessible::SelectionAdd);
+             accessibleSelectionChangedEvent.setChild(index);
 diff --git a/src/macbuildinfo.h b/src/macbuildinfo.h
 new file mode 100644
 index 0000000..74ded27
@@ -959,21 +1164,22 @@ index 0000000..516775a
 +
 +#endif
 diff --git a/src/search/bar.cpp b/src/search/bar.cpp
-index 7e31cb0..a35203a 100644
+index 7e31cb0..4aef3c4 100644
 --- a/src/search/bar.cpp
 +++ b/src/search/bar.cpp
-@@ -153,7 +153,15 @@ Bar::Bar(const std::shared_ptr<const DolphinQuery> &dolphinQuery, QWidget *paren
+@@ -153,7 +153,16 @@ Bar::Bar(const std::shared_ptr<const DolphinQuery> &dolphinQuery, QWidget *paren
          "search by pressing the location buttons below the search field. “Here” refers to the location that was open prior to starting a search, so navigating "
          "to a different location first can narrow down the search.</item><item>Press the “%1” button to further refine the manner of searching or the "
          "results.</item><item>Press the “Save” icon to add the current search configuration to the <emphasis>Places panel</emphasis>.</item></list></para>",
 -        filterButton->text()));
 +        filterButton->text())
 +#ifdef Q_OS_MACOS
-+        // dolphin-on-mac: the content search falls back to Spotlight.
++        // dolphin-on-mac: the content search uses the bundled ripgrep plus Spotlight.
 +        + xi18nc("@info:whatsthis search bar",
-+                 "<para>A search for file contents uses ripgrep-all (rga) or ripgrep (rg) if one of "
-+                 "them is installed, and Spotlight otherwise. Spotlight only finds files in locations "
-+                 "that it has indexed.</para>")
++                 "<para>A search for file contents reads all text files with the copy of ripgrep that "
++                 "comes with this app, also in folders that Spotlight has not indexed, and adds the PDF, "
++                 "Office and iWork documents that Spotlight finds. If ripgrep-all (rga) is installed, "
++                 "it is used instead.</para>")
 +#endif
 +    );
  
@@ -1116,10 +1322,21 @@ index d61858f..477a13d 100644
  #endif
  }
 diff --git a/src/views/dolphinviewactionhandler.cpp b/src/views/dolphinviewactionhandler.cpp
-index 6fd5d6b..943831d 100644
+index 6fd5d6b..2c5fae7 100644
 --- a/src/views/dolphinviewactionhandler.cpp
 +++ b/src/views/dolphinviewactionhandler.cpp
-@@ -124,7 +124,16 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+@@ -120,11 +120,27 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+         trashShortcuts.append(QKeySequence::Delete);
+         m_actionCollection->setDefaultShortcuts(trashAction, trashShortcuts);
+     }
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: Command+Backspace moves to the Trash, as in Finder (Qt::CTRL is Command).
++    if (!trashShortcuts.contains(Qt::CTRL | Qt::Key_Backspace)) {
++        trashShortcuts.append(Qt::CTRL | Qt::Key_Backspace);
++        m_actionCollection->setDefaultShortcuts(trashAction, trashShortcuts);
++    }
++#endif
+     trashAction->setWhatsThis(xi18nc("@info:whatsthis",
                                       "This moves the "
                                       "items in your current selection to the <filename>Trash"
                                       "</filename>.<nl/>The trash is a temporary storage location where "
@@ -1137,7 +1354,21 @@ index 6fd5d6b..943831d 100644
  
      auto deleteAction = KStandardAction::deleteFile(this, &DolphinViewActionHandler::slotDeleteItems, m_actionCollection);
      auto deleteShortcuts = deleteAction->shortcuts();
-@@ -386,7 +395,23 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+@@ -133,6 +149,13 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+         deleteShortcuts.append(Qt::SHIFT | Qt::Key_Delete);
+         m_actionCollection->setDefaultShortcuts(deleteAction, deleteShortcuts);
+     }
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: Option+Command+Backspace deletes immediately, as in Finder.
++    if (!deleteShortcuts.contains(Qt::CTRL | Qt::ALT | Qt::Key_Backspace)) {
++        deleteShortcuts.append(Qt::CTRL | Qt::ALT | Qt::Key_Backspace);
++        m_actionCollection->setDefaultShortcuts(deleteAction, deleteShortcuts);
++    }
++#endif
+     deleteAction->setWhatsThis(xi18nc("@info:whatsthis",
+                                       "This deletes "
+                                       "the items in your current selection permanently. They "
+@@ -386,7 +409,23 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
                                           "<para>Items can also be hidden if their names are listed in a text file "
                                           "named \".hidden\". Files with the \"application/x-trash\" MIME type, "
                                           "such as backup files, can also be hidden by enabling that setting in "

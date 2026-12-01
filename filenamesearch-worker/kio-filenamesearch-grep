@@ -2,7 +2,9 @@
 set -ef
 
 # Upstream: kio-extras 26.08.3, filenamesearch/kio-filenamesearch-grep.
-# dolphin-on-mac adds a Spotlight (mdfind) fallback on macOS, marked below.
+# dolphin-on-mac: the app bundles ripgrep (Contents/MacOS/rg). On macOS, its results are merged
+# with Spotlight's, which also finds words in indexed PDF, Office and iWork documents. Without
+# ripgrep, Spotlight is the fallback. The changes are marked below.
 
 # Requirements for this script:
 #
@@ -23,13 +25,26 @@ set -ef
 #    in addition for exiting with a non-zero status, you should also print an error
 #    message to STDERR. The message will be displayed to the user in Dolphin.
 
+# dolphin-on-mac: prefer the ripgrep that comes with the app, then one on the PATH.
+BUNDLED_RG="$(dirname "$0")/../../MacOS/rg"
+find_rg() {
+    if [ -x "$BUNDLED_RG" ] && "$BUNDLED_RG" --version 2>/dev/null | grep -q 'ripgrep'; then
+        echo "$BUNDLED_RG"
+    elif rg --version 2>/dev/null | grep -q 'ripgrep'; then
+        echo rg
+    fi
+}
+have_spotlight() {
+    [ "$(uname -s)" = "Darwin" ] && command -v mdfind >/dev/null 2>&1
+}
+
 case $1 in
     --check)
         if rga --version 2>/dev/null | grep -q 'ripgrep-all'; then
             exit 0
-        elif rg --version 2>/dev/null | grep -q 'ripgrep'; then
+        elif [ -n "$(find_rg)" ]; then
             exit 0
-        elif [ "$(uname -s)" = "Darwin" ] && command -v mdfind >/dev/null 2>&1; then
+        elif have_spotlight; then
             # dolphin-on-mac: fall back to Spotlight on macOS
             exit 0
         else
@@ -53,6 +68,8 @@ case $1 in
         # --hidden:        Don't skip hidden files and directories.
         # --no-ignore:     Don't respect .gitignore/.ignore settings.
         OPTIONS="-j2 --line-buffered -L -i --hidden --no-ignore"
+        # dolphin-on-mac: Macs have SSDs, so let ripgrep use all cores instead of two.
+        [ "$(uname -s)" = "Darwin" ] && OPTIONS="--line-buffered -L -i --hidden --no-ignore"
 
 	# If the working drectory is root, exclude the directories "/dev", "/proc" and "/sys".
 	PWD=`pwd`
@@ -62,18 +79,47 @@ case $1 in
 	        exit 1;;
             ("/")
                 EXCL="--glob !/dev/ --glob !/sys/ --glob !/proc/"
+                # dolphin-on-mac: skip the read-only system volume, and /Volumes, which links
+                # back to the startup disk; /System/Volumes/Data repeats /Users and the like.
+                [ "$(uname -s)" = "Darwin" ] && EXCL="$EXCL --glob !/System/ --glob !/Volumes/ --glob !/private/var/vm/"
 		;;
         esac
         
+        RG="$(find_rg)"
+        # dolphin-on-mac: Spotlight takes words, not regular expressions; the worker passes the
+        # search term as an escaped regular expression, so remove the backslashes for mdfind.
+        QUERY="$(printf '%s' "$2" | sed 's/\\\(.\)/\1/g')"
+
         if rga --version 2>/dev/null | grep -q 'ripgrep-all'; then
             exec rga $OPTIONS $EXCL $REQUIRED_OPTIONS -e "$2" .
-        elif rg --version 2>/dev/null | grep -q 'ripgrep'; then
-            exec rg $OPTIONS $EXCL $REQUIRED_OPTIONS -e "$2" .
-        elif [ "$(uname -s)" = "Darwin" ] && command -v mdfind >/dev/null 2>&1; then
+        elif [ -n "$RG" ] && have_spotlight && command -v perl >/dev/null 2>&1; then
+            # dolphin-on-mac: Spotlight answers first and at once from its index, including PDF,
+            # Office and iWork documents. ripgrep then reads every text file below this folder,
+            # indexed or not, which can take a while in large folders. perl turns ripgrep's
+            # relative paths into absolute ones and drops duplicates, while passing each result
+            # on at once. ripgrep's exit status is kept (1 = no match).
+            DIR="$(pwd -P)"
+            export DIR
+            STATUS="$(mktemp -t kio-filenamesearch)"
+            {
+                mdfind -0 -onlyin . "$QUERY" 2>/dev/null || true
+                RC=0
+                "$RG" $OPTIONS $EXCL $REQUIRED_OPTIONS -e "$2" . || RC=$?
+                echo "$RC" > "$STATUS"
+            } | perl -0 -ne 'BEGIN { $| = 1; $root = $ENV{DIR} eq "/" ? "" : $ENV{DIR} }
+                             s{^\./}{};
+                             $_ = "$root/$_" unless m{^/};
+                             print unless $seen{$_}++'
+            RC="$(cat "$STATUS")"
+            rm -f "$STATUS"
+            exit "${RC:-0}"
+        elif [ -n "$RG" ]; then
+            exec "$RG" $OPTIONS $EXCL $REQUIRED_OPTIONS -e "$2" .
+        elif have_spotlight; then
             # dolphin-on-mac: without ripgrep, ask Spotlight. It searches the text of indexed
             # files, including PDF and Office documents, and prints NUL-separated absolute paths.
             # Folders that Spotlight does not index (e.g. excluded in System Settings) are not found.
-            exec mdfind -0 -onlyin . "$2" 2>/dev/null
+            exec mdfind -0 -onlyin . "$QUERY" 2>/dev/null
         else
             exit 127
         fi

@@ -53,6 +53,21 @@ cmake -S "$REPO/filenamesearch-worker" -B "$REPO/build/filenamesearch" -G Ninja 
       -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
 cmake --build "$REPO/build/filenamesearch" --clean-first
 
+# ripgrep for the search in file contents: the official arm64 release, pinned by version and
+# SHA-256, bundled as Contents/MacOS/rg (MIT or Unlicense). Downloaded once into build/ripgrep.
+RG_VERSION=16.0.0
+RG_SHA256=5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1
+RG_NAME="ripgrep-$RG_VERSION-aarch64-apple-darwin"
+RG_DIR="$REPO/build/ripgrep"
+mkdir -p "$RG_DIR"
+if ! echo "$RG_SHA256  $RG_DIR/$RG_NAME.tar.gz" | shasum -a 256 -c - >/dev/null 2>&1; then
+    curl -fsSL -o "$RG_DIR/$RG_NAME.tar.gz" \
+        "https://github.com/BurntSushi/ripgrep/releases/download/$RG_VERSION/$RG_NAME.tar.gz"
+    echo "$RG_SHA256  $RG_DIR/$RG_NAME.tar.gz" | shasum -a 256 -c -
+fi
+rm -rf "$RG_DIR/$RG_NAME"
+tar -xzf "$RG_DIR/$RG_NAME.tar.gz" -C "$RG_DIR"
+
 # Release version = Dolphin version + our own revision (MAC_REVISION), e.g. 26.08.3-mac.1.
 # Reset MAC_REVISION to 1 when moving to a new Dolphin version.
 REVISION="$(tr -d '[:space:]' < "$REPO/MAC_REVISION")"
@@ -62,4 +77,5 @@ rm -f "$OUT" "$OUT.sha256"
     "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" \
     "$REPO/build/filenamesearch/bin/kf6/kio/kio_filenamesearch.so" \
     "$REPO/filenamesearch-worker/kio-filenamesearch-grep" \
+    "$RG_DIR/$RG_NAME" \
     "$OUT" "$VERSION" "$REVISION"

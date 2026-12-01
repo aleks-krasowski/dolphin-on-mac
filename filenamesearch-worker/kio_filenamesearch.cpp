@@ -744,8 +744,13 @@ KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &
     QUrl url(dirUrl);
     QByteArray output;
     const char sep = '\0';
+    // dolphin-on-mac: send each chunk of results at once with listEntries(). listEntry() batches
+    // entries and only sends a batch when the next entry arrives 300 ms later, so results that
+    // come in one burst (e.g. from Spotlight) stayed invisible while a slow search was still
+    // running.
+    KIO::UDSEntryList batch;
 
-    auto sendMatch = [this, &rootDir, &url](const QString &result) {
+    auto sendMatch = [&batch, &rootDir, &url](const QString &result) {
         qCDebug(KIO_FILENAMESEARCH) << "RESULT:" << result;
         QString relativePath = rootDir.cleanPath(result);
         QString fullPath = rootDir.filePath(relativePath);
@@ -759,7 +764,13 @@ KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &
                                      {KIO::UDSEntry::UDS_URL, url.url()},
                                      {KIO::UDSEntry::UDS_LOCAL_PATH, fullPath},
                                  });
-        listEntry(uds);
+        batch.append(uds);
+    };
+    auto flushMatches = [this, &batch]() {
+        if (!batch.isEmpty()) {
+            listEntries(batch);
+            batch.clear();
+        }
     };
 
     do {
@@ -783,6 +794,7 @@ KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &
 
             begin = end + 1;
         }
+        flushMatches();
         if (begin < output.size()) {
             output = output.mid(begin);
         } else {
@@ -794,6 +806,7 @@ KIO::WorkerResult FileNameSearchProtocol::searchDirWithExternalTool(const QUrl &
         qCDebug(KIO_FILENAMESEARCH) << "STDOUT:" << output;
         QString s = QString::fromUtf8(output);
         sendMatch(s);
+        flushMatches();
     }
 
     const QString errors = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
