@@ -70,11 +70,11 @@ Pictures (including HEIC, AVIF, JPEG XL and WebP), videos (including iPhone HEVC
 
 ### Terminal
 
-F4 opens a terminal below the folder view. It starts in the folder you are looking at and follows you when you navigate, as on Linux. The terminal is Konsole's terminal part, bundled with the app. Cmd+C copies the selected text and Cmd+V pastes, as in Terminal.app.
+F4 opens a terminal below the folder view. It starts in the folder you are looking at and follows you when you navigate, as on Linux. The terminal is Konsole's terminal part, bundled with the app. Cmd+C copies the selected text and Cmd+V pastes, as in Terminal.app. *Tools › Open Terminal* (Shift+F4) and *Open Terminal Here* in the context menu open a new window of the Terminal app in that folder.
 
 ### Search
 
-The search bar (Cmd+F) finds files and folders by name by going through the folders one by one, like `find` in the terminal, so it does not depend on the Spotlight index. A search for file contents reads every text file with [ripgrep](https://github.com/BurntSushi/ripgrep), which comes with the app, and adds the PDF, Office and iWork documents that Spotlight finds in its index. If ripgrep-all (`rga`) is installed, it is used instead. On Linux, Dolphin can also search with Baloo, KDE's file indexer, which is not available here.
+The search bar (Cmd+F) finds files and folders by name by going through the folders one by one, like `find` in the terminal, so it does not depend on the Spotlight index. A search for file contents first shows what Spotlight finds in its index, which takes a moment and includes PDF, Office and iWork documents. Spotlight treats several words as separate words that may appear anywhere in a file. [ripgrep](https://github.com/BurntSushi/ripgrep), which comes with the app, then reads every text file below the folder, also where Spotlight has no index, and adds exact matches; in large folders this part can take a while. If ripgrep-all (`rga`) is installed, it is used instead. On Linux, Dolphin can also search with Baloo, KDE's file indexer, which is not available here.
 
 ### Color schemes
 
@@ -82,7 +82,7 @@ The search bar (Cmd+F) finds files and folders by name by going through the fold
 
 ### Windows and the Dock
 
-Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon.
+Right-click the Dock icon and choose *New Window* to open another Dolphin window. *File › New Window* and *Open in New Window* open their windows in the same app as well, so all windows share one Dock icon. Files can be dragged between Dolphin and Finder in both directions; when you drop files into Dolphin, it asks whether to copy, move or link them.
 
 ### Privacy prompts
 
@@ -106,7 +106,7 @@ Some of what Dolphin does on Linux is not available in this build yet.
 
 - **Compress and extract** from the context menu. This needs Ark, which is not bundled.
 - **Git integration** (status icons and commands for repositories). This needs dolphin-plugins, which is not bundled.
-- **Tools menu.** *Open Terminal*, *Manage Disk Space Usage* and *Compare Files* start Konsole, Filelight and Kompare, which are not bundled.
+- **Tools menu.** *Manage Disk Space Usage* and *Compare Files* start Filelight and Kompare, which are not bundled. *Open Terminal* works; see *Terminal* above.
 - **Windows shares (SMB), network discovery, phones (MTP, iPhone) and KDE Connect.** SFTP, FTP, WebDAV and fish are included.
 - **Baloo features:** tags, ratings, comments, metadata extracted from documents and media, and tooltips with previews.
 - **Administrator mode** for opening folders as root.
@@ -131,7 +131,7 @@ These may come later. None of them is promised, and the order follows the feedba
 
 - Use of the macOS Trash itself, so Finder can put files back
 - Ark for compress and extract, and the Git integration from dolphin-plugins
-- *Open Terminal* with the bundled Konsole or with Terminal.app, and hiding tool entries whose apps are missing
+- Hiding tool entries whose apps are missing (Filelight, Kompare)
 - A cleaner Devices list in the Places panel, and the iCloud Drive folder as a place
 - Hiding the items that macOS marks as hidden
 - A signed and notarized app that opens without a warning
@@ -167,6 +167,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
 - **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.
 - **Search worker** (`filenamesearch-worker/`): KDE's `filenamesearch` worker from kio-extras, built for macOS. Its helper script searches file contents with the bundled ripgrep and merges the results with Spotlight's.
+- **Open Terminal with Terminal.app** (same patch): *Open Terminal* and *Open Terminal Here* open a Terminal window in the folder instead of trying to start Konsole.
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
 - **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
 
@@ -183,7 +184,8 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Crash guard for accessibility.** When the file view gets the focus, Dolphin asks for the view's accessibility object and used it without checks; on macOS this crashed twice in testing. The patch checks that the view still exists and that the object has the expected type.
 - **Cmd+C and Cmd+V in the terminal.** On macOS, Qt maps the Command key to Ctrl, so Konsole's copy and paste shortcuts become Cmd+C and Cmd+V, the same keys as Dolphin's copy and paste for files. On top of that, the embedded Konsole part claims every key with a single modifier for the shell. The patch catches both keys while the terminal has the focus and runs Konsole's own copy or paste action, so neither the shell nor Dolphin's file actions receive them.
 - **Search worker built separately.** kio-extras does not build `filenamesearch` on Apple platforms. On macOS the worker uses D-Bus only to load an optional KDE service, and that call fails quietly, so the unchanged worker builds as a standalone plugin. Its helper script searches file contents with `rga` or `rg`, which are rarely installed on a Mac, so this build brings its own ripgrep (see below).
-- **ripgrep bundled, merged with Spotlight.** The search by name never needed an index, but the search in file contents did: without ripgrep, it could only fall back to Spotlight, which misses folders it has not indexed. The build therefore downloads the official arm64 release of ripgrep (pinned by version and SHA-256 in `scripts/build.sh`, about 4 MB, only system libraries) and places it in `Contents/MacOS`. ripgrep reads plain text only, so the helper script adds the PDF, Office and iWork documents that Spotlight finds (`mdfind -onlyin`) and removes duplicates while passing each result on at once.
+- **ripgrep bundled, merged with Spotlight.** The search by name never needed an index, but the search in file contents did: without ripgrep, it could only fall back to Spotlight, which misses folders it has not indexed. The build therefore downloads the official arm64 release of ripgrep (pinned by version and SHA-256 in `scripts/build.sh`, about 4 MB, only system libraries) and places it in `Contents/MacOS`. ripgrep reads plain text only, so the helper script also asks Spotlight (`mdfind -onlyin`), which knows PDF, Office and iWork documents. Spotlight goes first, because it answers at once from its index, while ripgrep may need minutes for a large folder tree; a revision that ran ripgrep first showed nothing for a long time. Duplicates are removed while each result is passed on at once, and ripgrep uses all cores on the Mac. A search *Everywhere* skips `/System` and `/Volumes`, which would otherwise make ripgrep go through the startup disk twice.
+- **Open Terminal with Terminal.app.** Dolphin's *Open Terminal* starts the KDE terminal application, which this build does not bundle (Konsole is only included as the F4 panel). On macOS the patch runs `open -a Terminal <folder>`, which opens a new Terminal window in that folder.
 - **Bug reports to this project, About KDE unchanged.** Problems in this build may come from the macOS patches, which KDE does not maintain, so *Report Bug* points to this repository, and a separate *About Dolphin for macOS* entry describes the build. *About KDE* describes the KDE community and stays as it is, and *About Dolphin* keeps its authors and only gains the release version and a pointer to the new entry.
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
 - **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version, and the texts for the macOS privacy prompts are added.

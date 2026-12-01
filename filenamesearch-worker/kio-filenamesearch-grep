@@ -68,6 +68,8 @@ case $1 in
         # --hidden:        Don't skip hidden files and directories.
         # --no-ignore:     Don't respect .gitignore/.ignore settings.
         OPTIONS="-j2 --line-buffered -L -i --hidden --no-ignore"
+        # dolphin-on-mac: Macs have SSDs, so let ripgrep use all cores instead of two.
+        [ "$(uname -s)" = "Darwin" ] && OPTIONS="--line-buffered -L -i --hidden --no-ignore"
 
 	# If the working drectory is root, exclude the directories "/dev", "/proc" and "/sys".
 	PWD=`pwd`
@@ -77,6 +79,9 @@ case $1 in
 	        exit 1;;
             ("/")
                 EXCL="--glob !/dev/ --glob !/sys/ --glob !/proc/"
+                # dolphin-on-mac: skip the read-only system volume, and /Volumes, which links
+                # back to the startup disk; /System/Volumes/Data repeats /Users and the like.
+                [ "$(uname -s)" = "Darwin" ] && EXCL="$EXCL --glob !/System/ --glob !/Volumes/ --glob !/private/var/vm/"
 		;;
         esac
         
@@ -88,18 +93,19 @@ case $1 in
         if rga --version 2>/dev/null | grep -q 'ripgrep-all'; then
             exec rga $OPTIONS $EXCL $REQUIRED_OPTIONS -e "$2" .
         elif [ -n "$RG" ] && have_spotlight && command -v perl >/dev/null 2>&1; then
-            # dolphin-on-mac: ripgrep reads every text file below this folder, indexed or not;
-            # Spotlight adds the indexed documents that ripgrep cannot read (PDF, Office, iWork).
-            # perl turns ripgrep's relative paths into absolute ones and drops duplicates, while
-            # passing each result on at once. ripgrep's exit status is kept (1 = no match).
+            # dolphin-on-mac: Spotlight answers first and at once from its index, including PDF,
+            # Office and iWork documents. ripgrep then reads every text file below this folder,
+            # indexed or not, which can take a while in large folders. perl turns ripgrep's
+            # relative paths into absolute ones and drops duplicates, while passing each result
+            # on at once. ripgrep's exit status is kept (1 = no match).
             DIR="$(pwd -P)"
             export DIR
             STATUS="$(mktemp -t kio-filenamesearch)"
             {
+                mdfind -0 -onlyin . "$QUERY" 2>/dev/null || true
                 RC=0
                 "$RG" $OPTIONS $EXCL $REQUIRED_OPTIONS -e "$2" . || RC=$?
                 echo "$RC" > "$STATUS"
-                mdfind -0 -onlyin . "$QUERY" 2>/dev/null || true
             } | perl -0 -ne 'BEGIN { $| = 1; $root = $ENV{DIR} eq "/" ? "" : $ENV{DIR} }
                              s{^\./}{};
                              $_ = "$root/$_" unless m{^/};
