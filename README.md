@@ -96,6 +96,10 @@ Move to Trash works, but KDE keeps its own trash inside the macOS Trash, in a fo
 
 *Help › What's This* (Shift+F1) explains the part of the window you click next. Where these texts describe Linux behaviour, this build adapts them to the Mac: the terminal panel, the Places panel, the search bar, the Trash, hidden files and the shortcuts for Cut, Copy and Paste. The adapted passages are in English, also when Dolphin runs in another language.
 
+### About this build
+
+*Help › About Dolphin for macOS* describes this build: its version, the macOS-specific extensions and where to report problems. *About Dolphin* shows the release version of this build, for example `26.08.3-mac.7`, and *Help › Report Bug* leads to this project's issues instead of KDE's bug tracker, which does not cover this build. *About KDE* is unchanged.
+
 ## What's missing
 
 Some of what Dolphin does on Linux is not available in this build yet.
@@ -161,6 +165,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Crash guard for accessibility** (same patch): a check that keeps Dolphin from crashing when the file view gets the focus.
 - **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
 - **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
+- **About this build** (same patch): *Help › About Dolphin for macOS*, the release version in *About Dolphin*, and bug reports to this project.
 - **Search worker** (`filenamesearch-worker/`): KDE's `filenamesearch` worker from kio-extras, built for macOS, with a Spotlight fallback for the search in file contents.
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
 - **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
@@ -178,6 +183,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **Crash guard for accessibility.** When the file view gets the focus, Dolphin asks for the view's accessibility object and used it without checks; on macOS this crashed twice in testing. The patch checks that the view still exists and that the object has the expected type.
 - **Cmd+C and Cmd+V in the terminal.** On macOS, Qt maps the Command key to Ctrl, so Konsole's copy and paste shortcuts become Cmd+C and Cmd+V, the same keys as Dolphin's copy and paste for files. On top of that, the embedded Konsole part claims every key with a single modifier for the shell. The patch catches both keys while the terminal has the focus and runs Konsole's own copy or paste action, so neither the shell nor Dolphin's file actions receive them.
 - **Search worker built separately.** kio-extras does not build `filenamesearch` on Apple platforms. On macOS the worker uses D-Bus only to load an optional KDE service, and that call fails quietly, so the unchanged worker builds as a standalone plugin. Its helper script searches file contents with `rga` or `rg`; since these are rarely installed on a Mac, the macOS version falls back to Spotlight (`mdfind -onlyin`).
+- **Bug reports to this project, About KDE unchanged.** Problems in this build may come from the macOS patches, which KDE does not maintain, so *Report Bug* points to this repository, and a separate *About Dolphin for macOS* entry describes the build. *About KDE* describes the KDE community and stays as it is, and *About Dolphin* keeps its authors and only gains the release version and a pointer to the new entry.
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
 - **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version, and the texts for the macOS privacy prompts are added.
 - **Quick Look instead of more KDE thumbnailers.** KDE's PDF and RAW thumbnailers (kdegraphics-thumbnailers) have no Craft blueprint. A small KIO plugin that asks macOS Quick Look covers these formats and more, and it shows the same previews as Finder on each Mac.
@@ -192,7 +198,7 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - `scripts/build.sh`: the end-to-end build after the Craft bootstrap.
 - `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, signing, ULMO).
 - `patches/craft-blueprint-dolphin.patch`: adds Konsole as a runtime dependency to Craft's Dolphin blueprint and registers the source patch.
-- `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename, new windows and the Dock menu, touch gestures, accessibility checks, copy and paste in the terminal, help texts).
+- `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename, new windows and the Dock menu, touch gestures, accessibility checks, copy and paste in the terminal, help texts, the About dialog for this build).
 - `quicklook-thumbnailer/`: the KIO thumbnail plugin (C++ and Objective-C++, KF6).
 - `filenamesearch-worker/`: KDE's search worker from kio-extras 26.08.3 with a standalone CMake file, and its helper script with the Spotlight fallback.
 

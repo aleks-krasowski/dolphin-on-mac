@@ -38,10 +38,23 @@ index 319c551..24d8872 100644
          panels/information/informationpanel.cpp
          panels/information/informationpanelcontent.cpp
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
-index c8e7e5f..14b5fdf 100644
+index c8e7e5f..e071f33 100644
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
-@@ -149,7 +149,7 @@ DolphinMainWindow::DolphinMainWindow()
+@@ -39,6 +39,12 @@
+ #include "views/draganddrophelper.h"
+ #include "views/viewproperties.h"
+ 
++#ifdef Q_OS_MACOS
++#include "dolphin_version.h"
++#include "macbuildinfo.h"
++#include <KAboutApplicationDialog>
++#include <KAboutData>
++#endif
+ #include <KActionCollection>
+ #include <KActionMenu>
+ #include <KAuthorized>
+@@ -149,7 +155,7 @@ DolphinMainWindow::DolphinMainWindow()
      setStateConfigGroup("State");
  
  #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
@@ -50,7 +63,7 @@ index c8e7e5f..14b5fdf 100644
  #endif
  
      connect(&DolphinNewFileMenuObserver::instance(), &DolphinNewFileMenuObserver::errorMessage, this, &DolphinMainWindow::showErrorMessage);
-@@ -319,7 +319,7 @@ bool DolphinMainWindow::isFoldersPanelEnabled() const
+@@ -319,7 +325,7 @@ bool DolphinMainWindow::isFoldersPanelEnabled() const
  
  bool DolphinMainWindow::isInformationPanelEnabled() const
  {
@@ -59,7 +72,7 @@ index c8e7e5f..14b5fdf 100644
      return actionCollection()->action(QStringLiteral("show_information_panel"))->isChecked();
  #else
      return false;
-@@ -451,9 +451,29 @@ void DolphinMainWindow::updateFilterBarAction(bool show)
+@@ -451,9 +457,29 @@ void DolphinMainWindow::updateFilterBarAction(bool show)
      toggleFilterBarAction->setChecked(show);
  }
  
@@ -89,7 +102,7 @@ index c8e7e5f..14b5fdf 100644
  }
  
  void DolphinMainWindow::openNewActivatedTab()
-@@ -502,7 +522,11 @@ void DolphinMainWindow::openNewTabAndActivate(const QUrl &url)
+@@ -502,7 +528,11 @@ void DolphinMainWindow::openNewTabAndActivate(const QUrl &url)
  
  void DolphinMainWindow::openNewWindow(const QUrl &url)
  {
@@ -101,7 +114,7 @@ index c8e7e5f..14b5fdf 100644
  }
  
  void DolphinMainWindow::slotSplitViewChanged()
-@@ -550,7 +574,11 @@ void DolphinMainWindow::openInNewWindow()
+@@ -550,7 +580,11 @@ void DolphinMainWindow::openInNewWindow()
      }
  
      if (!newWindowUrl.isEmpty()) {
@@ -113,7 +126,62 @@ index c8e7e5f..14b5fdf 100644
      }
  }
  
-@@ -1843,6 +1871,15 @@ void DolphinMainWindow::setupActions()
+@@ -598,6 +632,37 @@ void DolphinMainWindow::showTarget()
+     });
+ }
+ 
++#ifdef Q_OS_MACOS
++void DolphinMainWindow::showAboutMacBuild()
++{
++    KAboutData data(QStringLiteral("dolphin-on-mac"),
++                    i18nc("@title", "Dolphin for macOS"),
++                    DolphinMac::releaseVersion(QStringLiteral(DOLPHIN_VERSION_STRING)),
++                    i18nc("@title", "An unofficial build of KDE's file manager for Apple Silicon Macs"),
++                    KAboutLicense::GPL_V3,
++                    QString(),
++                    i18nc("@info",
++                          "<p>This build is based on Dolphin %1. It is not made, endorsed or supported by "
++                          "KDE e.V. or by Apple Inc.</p>"
++                          "<p>Where Dolphin depends on parts that only exist on Linux, this build replaces them "
++                          "with macOS-specific extensions: thumbnails through Quick Look, an information panel "
++                          "without Baloo, a search that falls back to Spotlight, and ⌘C and ⌘V in the terminal "
++                          "panel. Claude, Anthropic's AI assistant, implemented these extensions.</p>"
++                          "<p>Please report problems with this build on the project page rather than to KDE, "
++                          "unless they also occur with Dolphin on Linux. The project page also describes what "
++                          "works differently on the Mac and what is still missing.</p>",
++                          QStringLiteral(DOLPHIN_VERSION_STRING)),
++                    DolphinMac::projectUrl(),
++                    DolphinMac::issuesUrl());
++    data.setLicense(KAboutLicense::GPL_V3, KAboutLicense::OrLaterVersions);
++    data.addAuthor(QStringLiteral("Sebastian Lapuschkin"), i18nc("@info:credit", "Maintainer"));
++
++    auto *dialog = new KAboutApplicationDialog(data, KAboutApplicationDialog::HideTranslators, this);
++    dialog->setAttribute(Qt::WA_DeleteOnClose);
++    dialog->show();
++}
++#endif
++
+ bool DolphinMainWindow::event(QEvent *event)
+ {
+     if (event->type() == QEvent::ShortcutOverride) {
+@@ -1786,6 +1851,16 @@ void DolphinMainWindow::setupActions()
+ {
+     auto hamburgerMenuAction = KStandardAction::hamburgerMenu(nullptr, nullptr, actionCollection());
+ 
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: Help › About Dolphin for macOS (placed by dolphinui.rc). NoRole keeps Qt from
++    // moving it into the application menu in place of "About Dolphin".
++    QAction *aboutMacBuild = actionCollection()->addAction(QStringLiteral("help_about_macos_build"));
++    aboutMacBuild->setText(i18nc("@action:inmenu Help", "About Dolphin for macOS…"));
++    aboutMacBuild->setIcon(QIcon::fromTheme(QStringLiteral("help-about")));
++    aboutMacBuild->setMenuRole(QAction::NoRole);
++    connect(aboutMacBuild, &QAction::triggered, this, &DolphinMainWindow::showAboutMacBuild);
++#endif
++
+     // setup 'File' menu
+     m_newFileMenu = new DolphinNewFileMenu(nullptr, nullptr, this);
+     actionCollection()->addAction(QStringLiteral("new_menu"), m_newFileMenu);
+@@ -1843,6 +1918,15 @@ void DolphinMainWindow::setupActions()
  
      // i18n: This will be the last paragraph for the whatsthis for all three:
      // Cut, Copy and Paste
@@ -129,7 +197,7 @@ index c8e7e5f..14b5fdf 100644
      const QString cutCopyPastePara = xi18nc("@info:whatsthis",
                                              "<para><emphasis>Cut, "
                                              "Copy</emphasis> and <emphasis>Paste</emphasis> work between many "
-@@ -1850,6 +1887,7 @@ void DolphinMainWindow::setupActions()
+@@ -1850,6 +1934,7 @@ void DolphinMainWindow::setupActions()
                                              "<emphasis>keyboard shortcuts</emphasis> are prominently placed right "
                                              "next to each other on the keyboard: <shortcut>Ctrl+X</shortcut>, "
                                              "<shortcut>Ctrl+C</shortcut> and <shortcut>Ctrl+V</shortcut>.</para>");
@@ -137,7 +205,7 @@ index c8e7e5f..14b5fdf 100644
      QAction *cutAction = KStandardAction::cut(this, &DolphinMainWindow::cut, actionCollection());
      m_actionTextHelper->registerTextWhenNothingIsSelected(cutAction, i18nc("@action", "Cut…"));
      cutAction->setWhatsThis(xi18nc("@info:whatsthis cut",
-@@ -2350,7 +2388,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2350,7 +2435,7 @@ void DolphinMainWindow::setupDockWidgets()
      infoDock->setObjectName(QStringLiteral("infoDock"));
      infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
  
@@ -146,7 +214,7 @@ index c8e7e5f..14b5fdf 100644
      InformationPanel *infoPanel = new InformationPanel(infoDock);
      infoPanel->setCustomContextMenuActions({lockLayoutAction});
      connect(infoPanel, &InformationPanel::urlActivated, this, &DolphinMainWindow::handleUrl);
-@@ -2371,7 +2409,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2371,7 +2456,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "<para>To show or "
                                            "hide panels like this go to <interface>Menu|Panels</interface> "
                                            "or <interface>View|Panels</interface>.</para>");
@@ -155,7 +223,7 @@ index c8e7e5f..14b5fdf 100644
      actionCollection()
          ->action(QStringLiteral("show_information_panel"))
          ->setWhatsThis(xi18nc("@info:whatsthis",
-@@ -2452,6 +2490,18 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2452,6 +2537,18 @@ void DolphinMainWindow::setupDockWidgets()
  
          actionCollection()
              ->action(QStringLiteral("show_terminal_panel"))
@@ -174,7 +242,7 @@ index c8e7e5f..14b5fdf 100644
              ->setWhatsThis(xi18nc("@info:whatsthis",
                                    "<para>This toggles the "
                                    "<emphasis>terminal</emphasis> panel at the bottom of the window."
-@@ -2460,6 +2510,19 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2460,6 +2557,19 @@ void DolphinMainWindow::setupDockWidgets()
                                    "panel is not needed for basic computer usage but can be useful "
                                    "for advanced tasks. To learn more about terminals use the help features "
                                    "in a standalone terminal application like Konsole.</para>"));
@@ -194,7 +262,7 @@ index c8e7e5f..14b5fdf 100644
          terminalDock->setWhatsThis(xi18nc("@info:whatsthis",
                                            "<para>This is "
                                            "the <emphasis>terminal</emphasis> panel. It behaves like a "
-@@ -2469,6 +2532,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2469,6 +2579,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "advanced tasks. To learn more about terminals use the help features in a "
                                            "standalone terminal application like Konsole.</para>")
                                     + panelWhatsThis);
@@ -202,7 +270,7 @@ index c8e7e5f..14b5fdf 100644
  
          QAction *focusTerminalPanel = actionCollection()->addAction(QStringLiteral("focus_terminal_panel"));
          focusTerminalPanel->setText(i18nc("@action:inmenu Tools", "Focus Terminal Panel"));
-@@ -2539,6 +2603,15 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2539,6 +2650,15 @@ void DolphinMainWindow::setupDockWidgets()
  
      actionCollection()
          ->action(QStringLiteral("show_places_panel"))
@@ -218,7 +286,7 @@ index c8e7e5f..14b5fdf 100644
          ->setWhatsThis(xi18nc("@info:whatsthis",
                                "<para>This toggles the "
                                "<emphasis>places</emphasis> panel at the left side of the window."
-@@ -2546,12 +2619,18 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2546,12 +2666,18 @@ void DolphinMainWindow::setupDockWidgets()
                                "bookmarked and to access disk or media attached to the computer "
                                "or to the network. It also contains sections to find recently "
                                "saved files or files of a certain type.</para>"));
@@ -237,7 +305,7 @@ index c8e7e5f..14b5fdf 100644
                                      "Click on an entry to go there. Click with the right mouse button "
                                      "instead to open any entry in a new tab or new window.</para>"
                                      "<para>New entries can be added by dragging folders onto this panel. "
-@@ -2574,7 +2653,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2574,7 +2700,7 @@ void DolphinMainWindow::setupDockWidgets()
      panelsMenu->setPopupMode(QToolButton::InstantPopup);
      const KActionCollection *ac = actionCollection();
      panelsMenu->addAction(ac->action(QStringLiteral("show_places_panel")));
@@ -247,7 +315,7 @@ index c8e7e5f..14b5fdf 100644
  #endif
      panelsMenu->addAction(ac->action(QStringLiteral("show_folders_panel")));
 diff --git a/src/dolphinmainwindow.h b/src/dolphinmainwindow.h
-index 50e944f..f2543cc 100644
+index 50e944f..01c1453 100644
 --- a/src/dolphinmainwindow.h
 +++ b/src/dolphinmainwindow.h
 @@ -19,7 +19,7 @@
@@ -259,6 +327,40 @@ index 50e944f..f2543cc 100644
  #include "panels/information/informationpanel.h"
  #endif
  
+@@ -295,6 +295,10 @@ protected Q_SLOTS:
+     void saveNewToolbarConfig() override;
+ 
+ private Q_SLOTS:
++#ifdef Q_OS_MACOS
++    /** dolphin-on-mac: Help › About Dolphin for macOS. */
++    void showAboutMacBuild();
++#endif
+     /**
+      * Refreshes the views of the main window by recreating them according to
+      * the given Dolphin settings.
+diff --git a/src/dolphinui.rc b/src/dolphinui.rc
+index 395436d..835725d 100644
+--- a/src/dolphinui.rc
++++ b/src/dolphinui.rc
+@@ -1,6 +1,6 @@
+ <?xml version="1.0"?>
+ <!DOCTYPE gui SYSTEM "kpartgui.dtd">
+-<gui name="dolphin" version="49">
++<gui name="dolphin" version="50">
+     <MenuBar>
+         <Menu name="file">
+             <Action name="new_menu" />
+@@ -77,6 +77,10 @@
+             <Action name="compare_files" />
+             <Action name="change_remote_encoding" />
+         </Menu>
++        <!-- dolphin-on-mac: Help › About Dolphin for macOS; the action only exists on macOS. -->
++        <Menu name="help">
++            <Action name="help_about_macos_build" append="about_merge" />
++        </Menu>
+         <Menu name="settings">
+             <Action name="window_color_sheme"/>
+         </Menu>
 diff --git a/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp b/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
 index fa05f46..1a58592 100644
 --- a/src/kitemviews/accessibility/kitemlistcontaineraccessible.cpp
@@ -392,11 +494,68 @@ index 5ff1be1..b414613 100644
      }
  #endif
  }
+diff --git a/src/macbuildinfo.h b/src/macbuildinfo.h
+new file mode 100644
+index 0000000..74ded27
+--- /dev/null
++++ b/src/macbuildinfo.h
+@@ -0,0 +1,41 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Sebastian Lapuschkin
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#ifndef MACBUILDINFO_H
++#define MACBUILDINFO_H
++
++#include <QCoreApplication>
++#include <QSettings>
++#include <QString>
++
++/**
++ * dolphin-on-mac: information about this unofficial macOS build of Dolphin.
++ */
++namespace DolphinMac
++{
++inline QString projectUrl()
++{
++    return QStringLiteral("https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac");
++}
++
++inline QString issuesUrl()
++{
++    return projectUrl() + QStringLiteral("/issues");
++}
++
++/**
++ * The release version of this build, for example 26.08.3-mac.7, which scripts/postprocess.sh
++ * writes into the bundle's Info.plist. Returns @p fallback outside an app bundle.
++ */
++inline QString releaseVersion(const QString &fallback)
++{
++    const QSettings info(QCoreApplication::applicationDirPath() + QStringLiteral("/../Info.plist"), QSettings::NativeFormat);
++    const QString version = info.value(QStringLiteral("CFBundleLongVersionString")).toString();
++    return version.isEmpty() ? fallback : version;
++}
++}
++
++#endif
 diff --git a/src/main.cpp b/src/main.cpp
-index 3c89f98..89da605 100644
+index 3c89f98..396bb4f 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -31,8 +31,12 @@
+@@ -19,6 +19,9 @@
+ #endif
+ 
+ #include <KAboutData>
++#ifdef Q_OS_MACOS
++#include "macbuildinfo.h"
++#endif
+ #include <KConfigGui>
+ #include <KCrash>
+ #include <KDBusService>
+@@ -31,8 +34,12 @@
  #if HAVE_STYLE_MANAGER
  #include <KStyleManager>
  #endif
@@ -409,7 +568,7 @@ index 3c89f98..89da605 100644
  #include <QCommandLineParser>
  #include <QDBusConnection>
  #include <QDBusConnectionInterface>
-@@ -90,6 +94,31 @@ int main(int argc, char **argv)
+@@ -90,6 +97,31 @@ int main(int argc, char **argv)
  #endif
  #endif
  
@@ -441,6 +600,22 @@ index 3c89f98..89da605 100644
      KLocalizedString::setApplicationDomain(dolphinTranslationDomain);
  
      KAboutData aboutData(QStringLiteral("dolphin"),
+@@ -126,6 +158,15 @@ int main(int argc, char **argv)
+     aboutData.addAuthor(i18nc("@info:credit", "Max Blazejak"), i18nc("@info:credit", "Developer"), QStringLiteral("m43ksrocks@gmail.com"));
+     aboutData.addAuthor(i18nc("@info:credit", "Michael Austin"), i18nc("@info:credit", "Documentation"), QStringLiteral("tuxedup@users.sourceforge.net"));
+ 
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: show the release of this build (for example 26.08.3-mac.7) and send bug
++    // reports to the project instead of KDE's bug tracker, which does not cover this build.
++    aboutData.setVersion(DolphinMac::releaseVersion(QStringLiteral(DOLPHIN_VERSION_STRING)).toUtf8());
++    aboutData.setBugAddress(DolphinMac::issuesUrl().toUtf8());
++    aboutData.setOtherText(i18nc("@info:credit",
++                                 "This is an unofficial build for macOS. Help › About Dolphin for macOS "
++                                 "describes what it changes."));
++#endif
+     KAboutData::setApplicationData(aboutData);
+     KCrash::initialize();
+ 
 diff --git a/src/panels/information/filemetadatashim.cpp b/src/panels/information/filemetadatashim.cpp
 new file mode 100644
 index 0000000..53ca445
