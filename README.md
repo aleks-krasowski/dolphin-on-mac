@@ -55,6 +55,7 @@ Finder still has the edge with Quick Look on the space bar and with tags; see [W
   ```bash
   xattr -dr com.apple.quarantine /Applications/Dolphin.app
   ```
+- **Recommended: Full Disk Access.** Open *System Settings › Privacy & Security › Full Disk Access*, click **+**, choose *Applications › Dolphin*, switch it on, and restart Dolphin (Cmd+Q). Dolphin can then show the contents of its *Trash*, which macOS otherwise hides from apps, and macOS stops asking for access to individual folders and to data of other apps. Because the app is signed ad hoc, macOS treats each update as a new app, so the access has to be granted again after an update.
 
 ## What's different on the Mac
 
@@ -90,7 +91,7 @@ macOS asks once before Dolphin may open folders such as Desktop, Documents or Do
 
 ### Trash
 
-Move to Trash (Cmd+Backspace, as in Finder) works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from. macOS only lets apps with *Full Disk Access* look inside the Trash, so Dolphin's *Trash* place stays empty until Dolphin has that access (*System Settings › Privacy & Security › Full Disk Access*). Option+Command+Backspace deletes immediately, after a confirmation.
+Move to Trash (Cmd+Backspace, as in Finder) works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from. macOS lets every app put files into the Trash, but only apps with *Full Disk Access* may look inside it, so Dolphin's *Trash* place stays empty until Dolphin has that access (see *Recommended: Full Disk Access* under [Install](#install)). With it, the trashed files appear there and can be restored. Option+Command+Backspace deletes immediately, after a confirmation.
 
 ### Help texts
 
