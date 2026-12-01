@@ -1,0 +1,13 @@
+diff --git a/kde/applications/dolphin/dolphin.py b/kde/applications/dolphin/dolphin.py
+index 517cccdc9..20b0c2601 100644
+--- a/kde/applications/dolphin/dolphin.py
++++ b/kde/applications/dolphin/dolphin.py
+@@ -36,6 +36,8 @@ class subinfo(info.infoclass):
+         self.runtimeDependencies["kde/kdenetwork/kio-extras"] = None
+         self.runtimeDependencies["kde/kdemultimedia/ffmpegthumbs"] = None
+         self.runtimeDependencies["kde/frameworks/tier1/kuserfeedback"] = None
++        # local addition: bundle konsolepart for the F4 terminal panel
++        self.runtimeDependencies["kde/applications/konsole"] = None
+ 
+ 
+ class Package(CraftPackageObject.get("kde").pattern):

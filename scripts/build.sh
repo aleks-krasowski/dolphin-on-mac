@@ -1,0 +1,45 @@
+#!/bin/bash
+# Builds the Dolphin DMG end to end, assuming KDE Craft is already bootstrapped
+# (see README, "Build recipe", steps 1 and 2).
+#
+# Usage: scripts/build.sh            (output: build/Dolphin-<version>-macOS-arm64.dmg)
+# Env:   CRAFT_ROOT        default ~/CraftRoot
+#        CRAFT_PYTHON_BIN  default /opt/homebrew/bin/python3 (Craft needs Python >= 3.11)
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+CRAFT_ROOT="${CRAFT_ROOT:-$HOME/CraftRoot}"
+export CRAFT_PYTHON_BIN="${CRAFT_PYTHON_BIN:-/opt/homebrew/bin/python3}"
+
+# craftenv.sh is written for bash; sourced from zsh it fails and closes the shell.
+# It also reads unset variables such as PS1, hence the temporary `set +eu`.
+set +eu
+# shellcheck disable=SC1091
+source "$CRAFT_ROOT/craft/craftenv.sh"
+set -eu
+
+# Make Konsole a runtime dependency of Dolphin, so konsolepart (F4 terminal) gets bundled.
+BLUEPRINTS="$CRAFT_ROOT/etc/blueprints/locations/craft-blueprints-kde"
+PATCH="$REPO/patches/dolphin-bundle-konsole.patch"
+if git -C "$BLUEPRINTS" apply --check "$PATCH" 2>/dev/null; then
+    git -C "$BLUEPRINTS" apply "$PATCH"
+elif ! git -C "$BLUEPRINTS" apply --reverse --check "$PATCH" 2>/dev/null; then
+    echo "Blueprint patch neither applies nor is already applied; check $PATCH" >&2
+    exit 1
+fi
+
+craft konsole dolphin
+craft --package dolphin
+
+CRAFT_DMG="$(ls -t "$CRAFT_ROOT"/tmp/dolphin-*-macos-clang-arm64.dmg | head -1)"
+VERSION="$(basename "$CRAFT_DMG" | sed -E 's/^dolphin-([0-9.]+)-macos.*/\1/')"
+
+cmake -S "$REPO/quicklook-thumbnailer" -B "$REPO/build/quicklook" -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$CRAFT_ROOT" \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
+cmake --build "$REPO/build/quicklook" --clean-first
+
+OUT="$REPO/build/Dolphin-$VERSION-macOS-arm64.dmg"
+rm -f "$OUT" "$OUT.sha256"
+"$REPO/scripts/postprocess.sh" "$CRAFT_DMG" \
+    "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" "$OUT" "$VERSION"

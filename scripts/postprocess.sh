@@ -1,0 +1,75 @@
+#!/bin/bash
+# Turns the DMG produced by `craft --package dolphin` into the shareable DMG:
+#   1. copies kioworker to where KIO looks for it (Contents/MacOS),
+#   2. fills in the empty bundle metadata in Info.plist,
+#   3. adds the Quick Look thumbnailer plugin and rewrites its library paths,
+#   4. re-signs the bundle ad hoc and builds a compressed (ULMO) DMG.
+#
+# Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <output.dmg> <version>
+set -euo pipefail
+
+CRAFT_DMG="$1"
+PLUGIN_SO="$2"
+OUT_DMG="$3"
+VERSION="$4"
+
+[ -e "$OUT_DMG" ] && { echo "Refusing to overwrite existing $OUT_DMG" >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+MOUNT="$(mktemp -d)"
+cleanup() { hdiutil detach "$MOUNT" -quiet 2>/dev/null || true; rm -rf "$WORK" "$MOUNT"; }
+trap cleanup EXIT
+
+hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MOUNT" "$CRAFT_DMG" >/dev/null
+SRC_APP="$(find "$MOUNT" -maxdepth 1 -iname 'dolphin.app' | head -1)"
+APP="$WORK/Dolphin.app"
+ditto "$SRC_APP" "$APP"
+hdiutil detach "$MOUNT" -quiet
+
+# 1. kioworker: KIO searches Contents/MacOS, Craft installs it to Contents/MacOS/kf6.
+cp -p "$APP/Contents/MacOS/kf6/kioworker" "$APP/Contents/MacOS/kioworker"
+
+# 2. Bundle metadata (Craft leaves identifier, name and version empty).
+PLIST="$APP/Contents/Info.plist"
+for kv in "CFBundleIdentifier:org.kde.dolphin" "CFBundleName:Dolphin" \
+          "CFBundleShortVersionString:$VERSION" "CFBundleVersion:$VERSION" \
+          "CFBundleLongVersionString:$VERSION" \
+          "CFBundleGetInfoString:Dolphin $VERSION (KDE), built with KDE Craft"; do
+    /usr/libexec/PlistBuddy -c "Set :${kv%%:*} ${kv#*:}" "$PLIST"
+done
+/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Dolphin" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST" 2>/dev/null || true
+
+# 3. Quick Look thumbnailer. KIO assigns each MIME type to the first plugin it finds, and
+#    Contents/MacOS is searched before Contents/PlugIns. Installing it there lets it win over
+#    opendocumentthumbnail for Microsoft Office files (that plugin only reads embedded thumbnails).
+#    Then every non-system library is pointed at the bundle's Frameworks folder.
+DEST="$APP/Contents/MacOS/kf6/thumbcreator/quicklookthumbnail.so"
+mkdir -p "$(dirname "$DEST")"
+cp "$PLUGIN_SO" "$DEST"
+otool -L "$DEST" | tail -n +2 | awk '{print $1}' | while read -r lib; do
+    case "$lib" in
+        /System/*|/usr/lib/*) continue ;;
+        @rpath/*) name="${lib#@rpath/}" ;;        # e.g. QtGui.framework/Versions/A/QtGui
+        */lib/*)  name="${lib##*/lib/}" ;;        # e.g. libKF6KIOGui.6.dylib
+        *)        name="$(basename "$lib")" ;;
+    esac
+    install_name_tool -change "$lib" "@executable_path/../Frameworks/$name" "$DEST"
+done
+otool -l "$DEST" | awk '/LC_RPATH/{getline; getline; print $2}' | while read -r rp; do
+    install_name_tool -delete_rpath "$rp" "$DEST"
+done
+if otool -L "$DEST" | tail -n +2 | grep -vE '^\s*(/System/|/usr/lib/|@executable_path/\.\./Frameworks/)'; then
+    echo "Unresolved library paths in $DEST" >&2; exit 1
+fi
+for lib in $(otool -L "$DEST" | awk '/@executable_path/{print $1}'); do
+    [ -e "$APP/Contents/Frameworks/${lib#@executable_path/../Frameworks/}" ] || { echo "Missing in bundle: $lib" >&2; exit 1; }
+done
+
+# 4. Ad-hoc signature and compressed DMG with an Applications link.
+codesign --force --deep --sign - "$APP"
+codesign --verify --deep "$APP"
+ln -s /Applications "$WORK/Applications"
+hdiutil create -volname "Dolphin $VERSION" -srcfolder "$WORK" -format ULMO "$OUT_DMG" >/dev/null
+( cd "$(dirname "$OUT_DMG")" && shasum -a 256 "$(basename "$OUT_DMG")" > "$(basename "$OUT_DMG").sha256" )
+echo "Created $OUT_DMG"
