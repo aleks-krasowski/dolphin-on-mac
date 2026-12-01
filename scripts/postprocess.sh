@@ -2,18 +2,22 @@
 # Turns the DMG produced by `craft --package dolphin` into the shareable DMG:
 #   1. copies kioworker to where KIO looks for it (Contents/MacOS),
 #   2. fills in the empty bundle metadata in Info.plist,
-#   3. adds the Quick Look thumbnailer plugin and rewrites its library paths,
+#   3. adds the Quick Look thumbnailer and the filenamesearch KIO worker (with its helper
+#      script) and rewrites their library paths,
 #   4. re-signs the bundle ad hoc and builds a compressed (ULMO) DMG.
 #
-# Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <output.dmg> <dolphin-version> <mac-revision>
+# Usage: postprocess.sh <craft.dmg> <quicklookthumbnail.so> <kio_filenamesearch.so> \
+#                       <kio-filenamesearch-grep> <output.dmg> <dolphin-version> <mac-revision>
 #        e.g. ... 26.08.3 1   ->  release version 26.08.3-mac.1, bundle version 26.08.3.1
 set -euo pipefail
 
 CRAFT_DMG="$1"
 PLUGIN_SO="$2"
-OUT_DMG="$3"
-VERSION="$4"
-REVISION="$5"
+SEARCH_SO="$3"
+SEARCH_GREP="$4"
+OUT_DMG="$5"
+VERSION="$6"
+REVISION="$7"
 RELEASE="$VERSION-mac.$REVISION"
 
 [ -e "$OUT_DMG" ] && { echo "Refusing to overwrite existing $OUT_DMG" >&2; exit 1; }
@@ -56,9 +60,10 @@ done
 #    Contents/MacOS is searched before Contents/PlugIns. Installing it there lets it win over
 #    opendocumentthumbnail for Microsoft Office files (that plugin only reads embedded thumbnails).
 #    Then every non-system library is pointed at the bundle's Frameworks folder.
-DEST="$APP/Contents/MacOS/kf6/thumbcreator/quicklookthumbnail.so"
+add_plugin() {  # <source .so> <destination in the bundle>
+local DEST="$2"
 mkdir -p "$(dirname "$DEST")"
-cp "$PLUGIN_SO" "$DEST"
+cp "$1" "$DEST"
 otool -L "$DEST" | tail -n +2 | awk '{print $1}' | while read -r lib; do
     case "$lib" in
         /System/*|/usr/lib/*) continue ;;
@@ -77,6 +82,16 @@ fi
 for lib in $(otool -L "$DEST" | awk '/@executable_path/{print $1}'); do
     [ -e "$APP/Contents/Frameworks/${lib#@executable_path/../Frameworks/}" ] || { echo "Missing in bundle: $lib" >&2; exit 1; }
 done
+}
+add_plugin "$PLUGIN_SO" "$APP/Contents/MacOS/kf6/thumbcreator/quicklookthumbnail.so"
+
+# 3b. filenamesearch KIO worker for Dolphin's search bar (kio-extras skips it on macOS). Its
+#     content search runs a helper script, which KIO finds under GenericDataLocation, i.e. in
+#     Contents/Resources; the macOS version of the script falls back to Spotlight.
+add_plugin "$SEARCH_SO" "$APP/Contents/PlugIns/kf6/kio/kio_filenamesearch.so"
+mkdir -p "$APP/Contents/Resources/kio_filenamesearch"
+cp "$SEARCH_GREP" "$APP/Contents/Resources/kio_filenamesearch/kio-filenamesearch-grep"
+chmod 755 "$APP/Contents/Resources/kio_filenamesearch/kio-filenamesearch-grep"
 
 # 4. Ad-hoc signature and compressed DMG with an Applications link.
 codesign --force --deep --sign - "$APP"

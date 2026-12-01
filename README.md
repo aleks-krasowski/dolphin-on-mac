@@ -40,7 +40,7 @@ Finder is fine for browsing, but much of everyday file work is slower in it than
 - **Remote folders in the location bar.** `sftp://server/path` opens a remote directory like a local one. Finder cannot connect via SFTP.
 - **A menu on drop.** When you drop files, Dolphin asks whether to copy, move or link them, instead of deciding by modifier keys.
 
-Finder still has the edge with Quick Look on the space bar, tags and Spotlight search; see [What's missing](#whats-missing).
+Finder still has the edge with Quick Look on the space bar and with tags; see [What's missing](#whats-missing).
 
 ## Install
 
@@ -49,6 +49,7 @@ Finder still has the edge with Quick Look on the space bar, tags and Spotlight s
 **[Download Dolphin for macOS (Apple Silicon)](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest/download/Dolphin-macOS-arm64.dmg)**. The SHA-256 checksum is attached to the [release](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/releases/latest).
 
 - **Requirements:** a Mac with Apple Silicon (M1 or later) and macOS 14.4 or later. Intel Macs are not supported.
+- **Dependencies:** none. Everything Dolphin needs is inside the app or part of macOS, such as Quick Look, Spotlight and the shell. [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and makes the search for file contents independent of the Spotlight index.
 - **Installation:** open the DMG and drag `Dolphin.app` onto `Applications`.
 - **First launch:** the app is signed ad hoc, but it is neither signed with a Developer ID nor notarized, so macOS blocks it after a download. Allow it once in *System Settings › Privacy & Security › Open Anyway*, or remove the quarantine flag:
   ```bash
@@ -69,7 +70,11 @@ Pictures (including HEIC, AVIF, JPEG XL and WebP), videos (including iPhone HEVC
 
 ### Terminal
 
-F4 opens a terminal below the folder view. It starts in the folder you are looking at and follows you when you navigate, as on Linux. The terminal is Konsole's terminal part, bundled with the app.
+F4 opens a terminal below the folder view. It starts in the folder you are looking at and follows you when you navigate, as on Linux. The terminal is Konsole's terminal part, bundled with the app. Cmd+C copies the selected text and Cmd+V pastes, as in Terminal.app.
+
+### Search
+
+The search bar (Cmd+F) finds files and folders by name, as on Linux. A search for file contents uses ripgrep-all (`rga`) or ripgrep (`rg`) if one of them is installed, for example with `brew install ripgrep`, and Spotlight otherwise. Spotlight only finds files in locations that it has indexed. On Linux, Dolphin can also search with Baloo, KDE's file indexer, which is not available here.
 
 ### Color schemes
 
@@ -87,11 +92,14 @@ macOS asks once before Dolphin may open folders such as Desktop, Documents or Do
 
 Move to Trash works, but KDE keeps its own trash inside the macOS Trash, in a folder named `KDE.trash`. Finder shows that folder, but it cannot put the files back to where they came from.
 
+### Help texts
+
+*Help › What's This* (Shift+F1) explains the part of the window you click next. Where these texts describe Linux behaviour, this build adapts them to the Mac: the terminal panel, the Places panel, the search bar, the Trash, hidden files and the shortcuts for Cut, Copy and Paste. The adapted passages are in English, also when Dolphin runs in another language.
+
 ## What's missing
 
 Some of what Dolphin does on Linux is not available in this build yet.
 
-- **Search.** Dolphin's search uses a KDE search worker (`filenamesearch`) that is not built for macOS, so the search bar cannot search yet. The filter bar (Cmd+I), which narrows down the current folder by name, does not depend on it.
 - **Compress and extract** from the context menu. This needs Ark, which is not bundled.
 - **Git integration** (status icons and commands for repositories). This needs dolphin-plugins, which is not bundled.
 - **Tools menu.** *Open Terminal*, *Manage Disk Space Usage* and *Compare Files* start Konsole, Filelight and Kompare, which are not bundled.
@@ -99,12 +107,13 @@ Some of what Dolphin does on Linux is not available in this build yet.
 - **Baloo features:** tags, ratings, comments, metadata extracted from documents and media, and tooltips with previews.
 - **Administrator mode** for opening folders as root.
 - **Devices in the Places panel** include internal APFS containers of the startup disk, which Finder hides.
+- **The hidden flag of macOS.** Dolphin hides names that start with a dot, but it shows folders that Finder hides with the flag, such as `~/Library` or `/usr`.
 
 ## Known issues
 
 These problems are known and being worked on. Reports with details are very welcome as [issues](https://github.com/sebastian-lapuschkin-sideprojects/dolphin-on-mac/issues).
 
-- **Right-click sometimes stops working.** Now and then a right-click (or a two-finger click on the trackpad) neither selects the item nor opens the context menu, while left clicks and double-clicks still work. Opening another folder and going back out restores it. The cause is not known yet; it is not tied to a particular folder. Revision 3 disabled Dolphin's touch gestures on macOS, which did not fix it.
+- **Right-click sometimes stops working.** Now and then a right-click (or a two-finger click on the trackpad) neither selects the item nor opens the context menu, while left clicks and double-clicks still work. Opening another folder and going back out restores it. The cause is not known yet; it is not tied to a particular folder. Revision 3 disabled Dolphin's touch gestures on macOS, which did not fix it. In one case, right-clicks failed in another app at the same time, so the cause may lie outside Dolphin.
 - **Double-clicks were ignored once.** In one session, double-clicks neither opened folders nor files, and clicking a file name started renaming it instead. Restarting Dolphin fixed it. It may be related to the right-click problem.
 - **The space bar starts the selection mode.** In Dolphin, Space toggles *Select Files and Folders*, where clicks select instead of open. With Finder habits, Space is easy to press by mistake; press Space or Esc again to leave the mode.
 - **Privacy prompts after every update.** The app is signed ad hoc, so macOS asks again for access to Desktop, Documents, Downloads and drives after each new version (see *Privacy prompts* above).
@@ -116,11 +125,11 @@ These problems are known and being worked on. Reports with details are very welc
 
 These may come later. None of them is promised, and the order follows the feedback so far.
 
-- A search worker based on Spotlight, which would also search inside file contents
 - Use of the macOS Trash itself, so Finder can put files back
 - Ark for compress and extract, and the Git integration from dolphin-plugins
 - *Open Terminal* with the bundled Konsole or with Terminal.app, and hiding tool entries whose apps are missing
 - A cleaner Devices list in the Places panel, and the iCloud Drive folder as a place
+- Hiding the items that macOS marks as hidden
 - A signed and notarized app that opens without a warning
 
 ## Build it
@@ -131,7 +140,7 @@ These may come later. None of them is promised, and the order follows the feedba
    curl -L https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py -o CraftBootstrap.py
    /opt/homebrew/bin/python3 CraftBootstrap.py --prefix ~/CraftRoot --use-defaults
    ```
-3. **Build, package and post-process.** The script runs in bash, because `craftenv.sh` fails when sourced from zsh. It applies both patches, runs `craft konsole`, `craft -i dolphin` and `craft --package dolphin`, builds the Quick Look plugin and calls `scripts/postprocess.sh`:
+3. **Build, package and post-process.** The script runs in bash, because `craftenv.sh` fails when sourced from zsh. It applies both patches, runs `craft konsole`, `craft -i dolphin` and `craft --package dolphin`, builds the Quick Look plugin and the search worker, and calls `scripts/postprocess.sh`:
    ```bash
    scripts/build.sh
    ```
@@ -150,6 +159,9 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **New windows and the Dock menu** (same patch): new windows open in the running app, and the Dock icon offers *New Window*.
 - **Touch gestures off on the Mac** (same patch): Dolphin's touch-screen gestures are disabled, because trackpad contacts could trigger them.
 - **Crash guard for accessibility** (same patch): a check that keeps Dolphin from crashing when the file view gets the focus.
+- **Copy and paste in the terminal** (same patch): Cmd+C and Cmd+V copy and paste in the F4 terminal instead of reaching the shell.
+- **Help texts for the Mac** (same patch): the *What's This* texts that describe Linux behaviour are adapted.
+- **Search worker** (`filenamesearch-worker/`): KDE's `filenamesearch` worker from kio-extras, built for macOS, with a Spotlight fallback for the search in file contents.
 - **Konsole bundling** (`patches/craft-blueprint-dolphin.patch`): Konsole is added as a runtime dependency, so the F4 terminal works.
 - **Bundle fixes** (`scripts/postprocess.sh`): the kioworker location, the Info.plist metadata, the ad-hoc signature and the DMG packaging.
 
@@ -164,6 +176,8 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 - **New windows in the running app.** Upstream opens a new window by starting a second `dolphin` process. On macOS that program is not on the search path, and a second process would get a Dock icon of its own. The patch opens new windows in the running app instead and adds *New Window* to the Dock menu.
 - **Touch gestures off on the Mac.** Dolphin's file view has gestures for touch screens; a two-finger tap, for example, toggles the selection like Ctrl+click. Qt can report trackpad contacts as touch input, so on a Mac the two-finger click for the context menu could also trigger that gesture, and the view sometimes stopped reacting to double-clicks or right-clicks until a restart. Macs have no touch screens, so the patch disables these gestures on macOS. This is the most likely cause of those reports, but it is not proven yet.
 - **Crash guard for accessibility.** When the file view gets the focus, Dolphin asks for the view's accessibility object and used it without checks; on macOS this crashed twice in testing. The patch checks that the view still exists and that the object has the expected type.
+- **Cmd+C and Cmd+V in the terminal.** On macOS, Qt maps the Command key to Ctrl, so Konsole's copy and paste shortcuts become Cmd+C and Cmd+V, the same keys as Dolphin's copy and paste for files. On top of that, the embedded Konsole part claims every key with a single modifier for the shell. The patch catches both keys while the terminal has the focus and runs Konsole's own copy or paste action, so neither the shell nor Dolphin's file actions receive them.
+- **Search worker built separately.** kio-extras does not build `filenamesearch` on Apple platforms. On macOS the worker uses D-Bus only to load an optional KDE service, and that call fails quietly, so the unchanged worker builds as a standalone plugin. Its helper script searches file contents with `rga` or `rg`; since these are rarely installed on a Mac, the macOS version falls back to Spotlight (`mdfind -onlyin`).
 - **kioworker in `Contents/MacOS`.** KIO looks for `kioworker` there, but Craft installs it to `Contents/MacOS/kf6`. Without the copy, KIO falls back to in-process workers and thumbnails break.
 - **Info.plist metadata.** Craft leaves the bundle identifier, name and version empty. They are set to `org.kde.dolphin`, `Dolphin` and the release version, and the texts for the macOS privacy prompts are added.
 - **Quick Look instead of more KDE thumbnailers.** KDE's PDF and RAW thumbnailers (kdegraphics-thumbnailers) have no Craft blueprint. A small KIO plugin that asks macOS Quick Look covers these formats and more, and it shows the same previews as Finder on each Mac.
@@ -176,10 +190,11 @@ Claude, Anthropic's AI assistant, implemented the following custom extensions an
 
 - `MAC_REVISION`: the revision of this build on top of the Dolphin version.
 - `scripts/build.sh`: the end-to-end build after the Craft bootstrap.
-- `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, signing, ULMO).
+- `scripts/postprocess.sh`: turns Craft's DMG into the shareable DMG (kioworker, Info.plist, Quick Look plugin, search worker, signing, ULMO).
 - `patches/craft-blueprint-dolphin.patch`: adds Konsole as a runtime dependency to Craft's Dolphin blueprint and registers the source patch.
-- `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename).
+- `patches/dolphin-macos.patch`: changes to the Dolphin sources (information panel without Baloo, text previews by default, early color scheme, reload after batch rename, new windows and the Dock menu, touch gestures, accessibility checks, copy and paste in the terminal, help texts).
 - `quicklook-thumbnailer/`: the KIO thumbnail plugin (C++ and Objective-C++, KF6).
+- `filenamesearch-worker/`: KDE's search worker from kio-extras 26.08.3 with a standalone CMake file, and its helper script with the Spotlight fallback.
 
 ## Licence
 

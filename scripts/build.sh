@@ -46,10 +46,20 @@ cmake -S "$REPO/quicklook-thumbnailer" -B "$REPO/build/quicklook" -G Ninja \
       -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
 cmake --build "$REPO/build/quicklook" --clean-first
 
+# The filenamesearch KIO worker (search bar), which kio-extras does not build for macOS.
+rm -rf "$REPO/build/filenamesearch"
+cmake -S "$REPO/filenamesearch-worker" -B "$REPO/build/filenamesearch" -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$CRAFT_ROOT" \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DBUILD_TESTING=OFF
+cmake --build "$REPO/build/filenamesearch" --clean-first
+
 # Release version = Dolphin version + our own revision (MAC_REVISION), e.g. 26.08.3-mac.1.
 # Reset MAC_REVISION to 1 when moving to a new Dolphin version.
 REVISION="$(tr -d '[:space:]' < "$REPO/MAC_REVISION")"
 OUT="$REPO/build/Dolphin-$VERSION-mac.$REVISION-macOS-arm64.dmg"
 rm -f "$OUT" "$OUT.sha256"
 "$REPO/scripts/postprocess.sh" "$CRAFT_DMG" \
-    "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" "$OUT" "$VERSION" "$REVISION"
+    "$REPO/build/quicklook/bin/kf6/thumbcreator/quicklookthumbnail.so" \
+    "$REPO/build/filenamesearch/bin/kf6/kio/kio_filenamesearch.so" \
+    "$REPO/filenamesearch-worker/kio-filenamesearch-grep" \
+    "$OUT" "$VERSION" "$REVISION"

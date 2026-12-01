@@ -38,7 +38,7 @@ index 319c551..24d8872 100644
          panels/information/informationpanel.cpp
          panels/information/informationpanelcontent.cpp
 diff --git a/src/dolphinmainwindow.cpp b/src/dolphinmainwindow.cpp
-index c8e7e5f..89e5f95 100644
+index c8e7e5f..14b5fdf 100644
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
 @@ -149,7 +149,7 @@ DolphinMainWindow::DolphinMainWindow()
@@ -113,7 +113,31 @@ index c8e7e5f..89e5f95 100644
      }
  }
  
-@@ -2350,7 +2378,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -1843,6 +1871,15 @@ void DolphinMainWindow::setupActions()
+ 
+     // i18n: This will be the last paragraph for the whatsthis for all three:
+     // Cut, Copy and Paste
++#ifdef Q_OS_MACOS
++    // dolphin-on-mac: the shortcuts use the Command key on macOS.
++    const QString cutCopyPastePara = xi18nc("@info:whatsthis",
++                                            "<para><emphasis>Cut, "
++                                            "Copy</emphasis> and <emphasis>Paste</emphasis> work between many "
++                                            "applications and are among the most used commands. That's why their "
++                                            "<emphasis>keyboard shortcuts</emphasis> are placed right "
++                                            "next to each other on the keyboard: ⌘X, ⌘C and ⌘V.</para>");
++#else
+     const QString cutCopyPastePara = xi18nc("@info:whatsthis",
+                                             "<para><emphasis>Cut, "
+                                             "Copy</emphasis> and <emphasis>Paste</emphasis> work between many "
+@@ -1850,6 +1887,7 @@ void DolphinMainWindow::setupActions()
+                                             "<emphasis>keyboard shortcuts</emphasis> are prominently placed right "
+                                             "next to each other on the keyboard: <shortcut>Ctrl+X</shortcut>, "
+                                             "<shortcut>Ctrl+C</shortcut> and <shortcut>Ctrl+V</shortcut>.</para>");
++#endif
+     QAction *cutAction = KStandardAction::cut(this, &DolphinMainWindow::cut, actionCollection());
+     m_actionTextHelper->registerTextWhenNothingIsSelected(cutAction, i18nc("@action", "Cut…"));
+     cutAction->setWhatsThis(xi18nc("@info:whatsthis cut",
+@@ -2350,7 +2388,7 @@ void DolphinMainWindow::setupDockWidgets()
      infoDock->setObjectName(QStringLiteral("infoDock"));
      infoDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
  
@@ -122,7 +146,7 @@ index c8e7e5f..89e5f95 100644
      InformationPanel *infoPanel = new InformationPanel(infoDock);
      infoPanel->setCustomContextMenuActions({lockLayoutAction});
      connect(infoPanel, &InformationPanel::urlActivated, this, &DolphinMainWindow::handleUrl);
-@@ -2371,7 +2399,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2371,7 +2409,7 @@ void DolphinMainWindow::setupDockWidgets()
                                            "<para>To show or "
                                            "hide panels like this go to <interface>Menu|Panels</interface> "
                                            "or <interface>View|Panels</interface>.</para>");
@@ -131,7 +155,89 @@ index c8e7e5f..89e5f95 100644
      actionCollection()
          ->action(QStringLiteral("show_information_panel"))
          ->setWhatsThis(xi18nc("@info:whatsthis",
-@@ -2574,7 +2602,7 @@ void DolphinMainWindow::setupDockWidgets()
+@@ -2452,6 +2490,18 @@ void DolphinMainWindow::setupDockWidgets()
+ 
+         actionCollection()
+             ->action(QStringLiteral("show_terminal_panel"))
++#ifdef Q_OS_MACOS
++            // dolphin-on-mac: point to Terminal instead of Konsole and mention copy and paste.
++            ->setWhatsThis(xi18nc("@info:whatsthis",
++                                  "<para>This toggles the "
++                                  "<emphasis>terminal</emphasis> panel at the bottom of the window."
++                                  "<nl/>The location in the terminal will always match the folder "
++                                  "view so you can navigate using either.</para><para>In the terminal, "
++                                  "⌘C copies the selected text and ⌘V pastes the text from the clipboard."
++                                  "</para><para>The terminal panel is not needed for basic computer usage "
++                                  "but can be useful for advanced tasks. To learn more about terminals, use "
++                                  "the help features of the Terminal app that comes with macOS.</para>"));
++#else
+             ->setWhatsThis(xi18nc("@info:whatsthis",
+                                   "<para>This toggles the "
+                                   "<emphasis>terminal</emphasis> panel at the bottom of the window."
+@@ -2460,6 +2510,19 @@ void DolphinMainWindow::setupDockWidgets()
+                                   "panel is not needed for basic computer usage but can be useful "
+                                   "for advanced tasks. To learn more about terminals use the help features "
+                                   "in a standalone terminal application like Konsole.</para>"));
++#endif
++#ifdef Q_OS_MACOS
++        terminalDock->setWhatsThis(xi18nc("@info:whatsthis",
++                                          "<para>This is "
++                                          "the <emphasis>terminal</emphasis> panel. It behaves like a "
++                                          "normal terminal but will match the location of the folder view "
++                                          "so you can navigate using either.</para><para>⌘C copies the "
++                                          "selected text and ⌘V pastes the text from the clipboard.</para>"
++                                          "<para>The terminal panel is not needed for basic computer usage "
++                                          "but can be useful for advanced tasks. To learn more about terminals, "
++                                          "use the help features of the Terminal app that comes with macOS.</para>")
++                                   + panelWhatsThis);
++#else
+         terminalDock->setWhatsThis(xi18nc("@info:whatsthis",
+                                           "<para>This is "
+                                           "the <emphasis>terminal</emphasis> panel. It behaves like a "
+@@ -2469,6 +2532,7 @@ void DolphinMainWindow::setupDockWidgets()
+                                           "advanced tasks. To learn more about terminals use the help features in a "
+                                           "standalone terminal application like Konsole.</para>")
+                                    + panelWhatsThis);
++#endif
+ 
+         QAction *focusTerminalPanel = actionCollection()->addAction(QStringLiteral("focus_terminal_panel"));
+         focusTerminalPanel->setText(i18nc("@action:inmenu Tools", "Focus Terminal Panel"));
+@@ -2539,6 +2603,15 @@ void DolphinMainWindow::setupDockWidgets()
+ 
+     actionCollection()
+         ->action(QStringLiteral("show_places_panel"))
++#ifdef Q_OS_MACOS
++        // dolphin-on-mac: the sections for recent files and file types need Baloo.
++        ->setWhatsThis(xi18nc("@info:whatsthis",
++                              "<para>This toggles the "
++                              "<emphasis>places</emphasis> panel at the left side of the window."
++                              "</para><para>It allows you to go to locations you have "
++                              "bookmarked and to access disk or media attached to the computer "
++                              "or to the network.</para>"));
++#else
+         ->setWhatsThis(xi18nc("@info:whatsthis",
+                               "<para>This toggles the "
+                               "<emphasis>places</emphasis> panel at the left side of the window."
+@@ -2546,12 +2619,18 @@ void DolphinMainWindow::setupDockWidgets()
+                               "bookmarked and to access disk or media attached to the computer "
+                               "or to the network. It also contains sections to find recently "
+                               "saved files or files of a certain type.</para>"));
++#endif
+     placesDock->setWhatsThis(xi18nc("@info:whatsthis",
+                                     "<para>This is the "
+                                     "<emphasis>Places</emphasis> panel. It allows you to go to locations "
+                                     "you have bookmarked and to access disk or media attached to the "
++#ifdef Q_OS_MACOS
++                                    // dolphin-on-mac: the sections for recent files and file types need Baloo.
++                                    "computer or to the network.</para><para>"
++#else
+                                     "computer or to the network. It also contains sections to find "
+                                     "recently saved files or files of a certain type.</para><para>"
++#endif
+                                     "Click on an entry to go there. Click with the right mouse button "
+                                     "instead to open any entry in a new tab or new window.</para>"
+                                     "<para>New entries can be added by dragging folders onto this panel. "
+@@ -2574,7 +2653,7 @@ void DolphinMainWindow::setupDockWidgets()
      panelsMenu->setPopupMode(QToolButton::InstantPopup);
      const KActionCollection *ac = actionCollection();
      panelsMenu->addAction(ac->action(QStringLiteral("show_places_panel")));
@@ -558,6 +664,86 @@ index cdd98f5..dab01ab 100644
      m_previewJob = new KIO::PreviewJob(KFileItemList() << m_item, QSize(m_preview->width(), m_preview->height()), &plugins);
      m_previewJob->setScaleType(KIO::PreviewJob::Unscaled);
      m_previewJob->setIgnoreMaximumSize(m_item.isLocalFile() && !m_item.isSlow());
+diff --git a/src/panels/terminal/terminalpanel.cpp b/src/panels/terminal/terminalpanel.cpp
+index 5577334..bc90540 100644
+--- a/src/panels/terminal/terminalpanel.cpp
++++ b/src/panels/terminal/terminalpanel.cpp
+@@ -22,8 +22,10 @@
+ #include <kde_terminal_interface.h>
+ 
+ #include <QAction>
++#include <QApplication>
+ #include <QDesktopServices>
+ #include <QDir>
++#include <QKeyEvent>
+ #include <QShowEvent>
+ #include <QTimer>
+ #include <QVBoxLayout>
+@@ -45,6 +47,9 @@ TerminalPanel::TerminalPanel(QWidget *parent)
+ {
+     m_layout = new QVBoxLayout(this);
+     m_layout->setContentsMargins(0, 0, 0, 0);
++#ifdef Q_OS_MACOS
++    qApp->installEventFilter(this);
++#endif
+ }
+ 
+ TerminalPanel::~TerminalPanel()
+@@ -365,6 +370,40 @@ void TerminalPanel::slotKonsolePartCurrentDirectoryChanged(const QString &dir)
+     });
+ }
+ 
++#ifdef Q_OS_MACOS
++// dolphin-on-mac: Command+C and Command+V (Qt::ControlModifier on macOS) copy and paste in the
++// terminal, as in Terminal.app. The embedded Konsole part claims every single-modifier key for
++// the shell, so it would send Ctrl+C/V to the shell, and Dolphin's own Copy and Paste actions use
++// the same keys. While the terminal has the focus, both events are taken here: the
++// ShortcutOverride is accepted, so no menu action or shortcut fires, and the key press triggers
++// the terminal's own copy or paste action instead of reaching the shell.
++bool TerminalPanel::eventFilter(QObject *watched, QEvent *event)
++{
++    const QEvent::Type type = event->type();
++    // m_terminal is reset when the terminal exits; m_terminalWidget is not and may then dangle.
++    if ((type == QEvent::ShortcutOverride || type == QEvent::KeyPress) && m_terminal && m_terminalWidget) {
++        auto *widget = qobject_cast<QWidget *>(watched);
++        if (widget && (widget == m_terminalWidget || m_terminalWidget->isAncestorOf(widget))) {
++            auto *keyEvent = static_cast<QKeyEvent *>(event);
++            const int key = keyEvent->key();
++            if (keyEvent->modifiers() == Qt::ControlModifier && (key == Qt::Key_C || key == Qt::Key_V)) {
++                if (type == QEvent::KeyPress) {
++                    if (KActionCollection *terminalActions = actionCollection()) {
++                        const QString name = key == Qt::Key_V ? QStringLiteral("edit_paste") : QStringLiteral("edit_copy");
++                        if (QAction *action = terminalActions->action(name)) {
++                            action->trigger();
++                        }
++                    }
++                }
++                event->accept();
++                return true;
++            }
++        }
++    }
++    return Panel::eventFilter(watched, event);
++}
++#endif
++
+ bool TerminalPanel::terminalHasFocus() const
+ {
+     if (m_terminalWidget) {
+diff --git a/src/panels/terminal/terminalpanel.h b/src/panels/terminal/terminalpanel.h
+index d6ed4b9..07cd35c 100644
+--- a/src/panels/terminal/terminalpanel.h
++++ b/src/panels/terminal/terminalpanel.h
+@@ -73,6 +73,9 @@ protected:
+     bool urlChanged() override;
+ 
+     void showEvent(QShowEvent *event) override;
++#ifdef Q_OS_MACOS
++    bool eventFilter(QObject *watched, QEvent *event) override;
++#endif
+ 
+ private Q_SLOTS:
+     void slotMostLocalUrlResult(KJob *job);
 diff --git a/src/previewpluginsdefault.h b/src/previewpluginsdefault.h
 new file mode 100644
 index 0000000..516775a
@@ -597,6 +783,27 @@ index 0000000..516775a
 +}
 +
 +#endif
+diff --git a/src/search/bar.cpp b/src/search/bar.cpp
+index 7e31cb0..a35203a 100644
+--- a/src/search/bar.cpp
++++ b/src/search/bar.cpp
+@@ -153,7 +153,15 @@ Bar::Bar(const std::shared_ptr<const DolphinQuery> &dolphinQuery, QWidget *paren
+         "search by pressing the location buttons below the search field. “Here” refers to the location that was open prior to starting a search, so navigating "
+         "to a different location first can narrow down the search.</item><item>Press the “%1” button to further refine the manner of searching or the "
+         "results.</item><item>Press the “Save” icon to add the current search configuration to the <emphasis>Places panel</emphasis>.</item></list></para>",
+-        filterButton->text()));
++        filterButton->text())
++#ifdef Q_OS_MACOS
++        // dolphin-on-mac: the content search falls back to Spotlight.
++        + xi18nc("@info:whatsthis search bar",
++                 "<para>A search for file contents uses ripgrep-all (rga) or ripgrep (rg) if one of "
++                 "them is installed, and Spotlight otherwise. Spotlight only finds files in locations "
++                 "that it has indexed.</para>")
++#endif
++    );
+ 
+     // The searching should be started automatically after the user did not change
+     // the text for a while
 diff --git a/src/settings/interface/interfacesettingspage.cpp b/src/settings/interface/interfacesettingspage.cpp
 index 34ac768..ebab863 100644
 --- a/src/settings/interface/interfacesettingspage.cpp
@@ -733,6 +940,46 @@ index d61858f..477a13d 100644
      }
  #endif
  }
+diff --git a/src/views/dolphinviewactionhandler.cpp b/src/views/dolphinviewactionhandler.cpp
+index 6fd5d6b..943831d 100644
+--- a/src/views/dolphinviewactionhandler.cpp
++++ b/src/views/dolphinviewactionhandler.cpp
+@@ -124,7 +124,16 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+                                      "This moves the "
+                                      "items in your current selection to the <filename>Trash"
+                                      "</filename>.<nl/>The trash is a temporary storage location where "
+-                                     "items can be deleted later if disk space is needed."));
++                                     "items can be deleted later if disk space is needed.")
++#ifdef Q_OS_MACOS
++                              // dolphin-on-mac: KIO's trash lives inside the macOS Trash.
++                              + xi18nc("@info:whatsthis",
++                                       "<para>On macOS, Dolphin keeps its own trash in a folder named "
++                                       "<filename>KDE.trash</filename> inside the macOS Trash. Finder shows "
++                                       "these items but cannot put them back, so restore them from the "
++                                       "<filename>Trash</filename> in Dolphin.</para>")
++#endif
++    );
+ 
+     auto deleteAction = KStandardAction::deleteFile(this, &DolphinViewActionHandler::slotDeleteItems, m_actionCollection);
+     auto deleteShortcuts = deleteAction->shortcuts();
+@@ -386,7 +395,16 @@ void DolphinViewActionHandler::createActions(SelectionMode::ActionTextHelper *ac
+                                          "<para>Items can also be hidden if their names are listed in a text file "
+                                          "named \".hidden\". Files with the \"application/x-trash\" MIME type, "
+                                          "such as backup files, can also be hidden by enabling that setting in "
+-                                         "Configure Dolphin > View > General.</para>"));
++                                         "Configure Dolphin > View > General.</para>")
++#ifdef Q_OS_MACOS
++                                  // dolphin-on-mac: KIO does not read the hidden flag (UF_HIDDEN) of macOS.
++                                  + xi18nc("@info:whatsthis",
++                                           "<para>Dolphin does not use the hidden flag of macOS. Folders that "
++                                           "Finder hides for this reason, such as <filename>Library</filename> "
++                                           "in your home folder or <filename>usr</filename> at the top of the "
++                                           "startup disk, are therefore shown as normal items.</para>")
++#endif
++    );
+     m_actionCollection->setDefaultShortcuts(showHiddenFiles, KStandardShortcut::showHideHiddenFiles());
+     connect(showHiddenFiles, &KToggleAction::triggered, this, &DolphinViewActionHandler::toggleShowHiddenFiles);
+ 
 diff --git a/src/views/tooltips/tooltipmanager.cpp b/src/views/tooltips/tooltipmanager.cpp
 index 0f540e1..bf14cab 100644
 --- a/src/views/tooltips/tooltipmanager.cpp
